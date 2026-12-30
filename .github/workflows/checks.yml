@@ -20,9 +20,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Board and connector tests
-        run: |
-          node -r ./tools/win-test-env.cjs --test --test-concurrency=1 plugin/test/*.test.cjs
-          node -r ./tools/win-test-env.cjs --test --test-concurrency=1 bridge/daily/test/*.test.cjs
+      - name: Board tests
+        run: node -r ./tools/win-test-env.cjs --test --test-concurrency=1 plugin/test/*.test.cjs
+      - name: Connector tests
+        if: always()
+        run: node -r ./tools/win-test-env.cjs --test --test-concurrency=1 bridge/daily/test/*.test.cjs
       - name: Validate public files
+        if: always()
         run: node tools/check-release.cjs

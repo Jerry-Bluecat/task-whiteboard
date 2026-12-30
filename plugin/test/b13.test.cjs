@@ -206,9 +206,10 @@ test('外部连接：客户端等得比 worker 久；收齐请求后不按空闲
   assert.ok(ms('bridge/daily/mcp.cjs', 'SOCKET_TIMEOUT_MS') > ms('plugin/node/worker.cjs', 'OP_WAIT_MS'));
   assert.doesNotMatch(fs.readFileSync(path.join(root, 'plugin/node/worker.cjs'), 'utf8'), /sock\.setTimeout/, '连接只用固定时限，不用空闲超时');
   const { normalizeProject } = require('../../bridge/daily/access.cjs');
-  assert.equal(normalizeProject('/tmp/工具开发'), '/tmp/工具开发');
-  assert.equal(normalizeProject('/tmp/café'), '/tmp/café');
-  for (const bad of ['/tmp/cafe\u0301', '/tmp/a\u0001b', '/tmp/' + 'a'.repeat(4096)]) {
+  const tmp = process.platform === 'win32' ? 'C:/tmp/' : '/tmp/';
+  assert.equal(normalizeProject(tmp + '工具开发'), tmp + '工具开发');
+  assert.equal(normalizeProject(tmp + 'café'), tmp + 'café');
+  for (const bad of [tmp + 'cafe\u0301', tmp + 'a\u0001b', tmp + 'a'.repeat(4096)]) {
     assert.throws(() => normalizeProject(bad), error => error.code === 'INVALID_PROJECT');
   }
 });

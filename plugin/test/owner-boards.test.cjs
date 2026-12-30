@@ -162,7 +162,7 @@ test('打不开的几种：普通任务换不到别的项目、别人的伙伴�
 test('工作进程核文件夹：在才认，大小写换成真的，文件和不存在的不认', async t => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-dir-'));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
-  const real = path.join(fs.realpathSync.native(home), 'My项目');
+  const real = path.join(fs.realpathSync.native(home), 'My项目').replace(/^[A-Z]:.*/, dir => dir.replaceAll('\\', '/'));
   fs.mkdirSync(real);
   fs.writeFileSync(path.join(real, 'a.txt'), 'x');
   const child = spawn(process.execPath, [path.join(__dirname, '../node/worker.cjs')], { env: { HOME: home, PATH: process.env.PATH }, stdio: ['pipe', 'pipe', 'ignore'] });

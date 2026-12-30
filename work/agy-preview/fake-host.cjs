@@ -287,7 +287,7 @@ function createFakeHost() {
   }
 
   function getWorkdir() {
-    workdir ??= mkdtempSync(resolve(__dirname, '../.m2-workdir-'));
+    workdir ??= mkdtempSync(resolve(__dirname, '../.m2-workdir-')).replace(/^[A-Za-z]:.*/, dir => dir.replaceAll('\\', '/')); // Windows 上 Cindy 给的是正斜杠
     return workdir;
   }
 

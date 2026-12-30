@@ -30,7 +30,10 @@ function computeBoardKey(workdir) {
   if (typeof workdir !== 'string' || workdir.length === 0) {
     throw Object.assign(new Error('INVALID_WORKDIR'), { code: 'INVALID_WORKDIR' });
   }
-  const normalized = workdir.replace(/\/+$/, '') || '/';
+  // Windows folders use the form Cindy stores (C:/folder), like the board itself
+  const win = /^(?:[A-Za-z]:[\\/]|\\\\)/.test(workdir);
+  const dir = win ? workdir.replace(/\\/g, '/').replace(/^[a-z]:/, head => head.toUpperCase()) : workdir;
+  const normalized = dir.replace(/\/+$/, '') || '/';
   return sha256Hex(Buffer.from(normalized, 'utf8')).slice(0, 16);
 }
 
