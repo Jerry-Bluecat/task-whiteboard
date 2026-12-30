@@ -57,6 +57,7 @@ A bad argument (`INVALID_ARGS`) returns `field` and `expected`; follow them. The
 | `IDEMPOTENCY_CONFLICT` | This `requestId` was already used with other arguments | Use a new `requestId` for a new write |
 | `CAPACITY_FULL` | This board's receipts for outside writes are full (10,000) | Stop and tell the user |
 | `STORAGE_UNAVAILABLE` | The board's storage failed; nothing was written | Retry later with the same `requestId` |
+| `PROJECT_UNCONFIRMED` | The plugin could not check the project folder just now; nothing was written | Retry in a few seconds with the same `requestId` |
 | `INVALID_WRITE` | The content failed the element check | Check the text and coordinates |
 | `ELEMENT_TOO_LARGE` | The block is too large | Shorten the text |
 | `BOARD_FULL` | The board has no room for more elements | Stop and tell the user |

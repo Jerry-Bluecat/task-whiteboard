@@ -41,6 +41,7 @@ If Cindy and another client show different project boards, compare the folder pa
 |---|---|---|
 | `NOT_AUTHORIZED` | This client is not allowed on this project | Open the board there and allow it, or use [Terminal](permissions.md#from-the-terminal) |
 | `PROJECT_GRANT_REQUIRED` | A Cindy companion needs your permission | Click **Allow** on the board |
+| `PROJECT_UNCONFIRMED` | The project folder could not be checked just now, so no empty board was opened | Try again in a few seconds. If it continues, restart Cindy |
 | `KEY_MISSING` | The connector is not set up | Run the installer again |
 | `INVALID_PROJECT` | The path is a whole drive or a network share | Use a folder on a local drive |
 | `SOCKET_UNAVAILABLE` | Cindy is closed or the plugin is off | Open Cindy and enable the plugin |

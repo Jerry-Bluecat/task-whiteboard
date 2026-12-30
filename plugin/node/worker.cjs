@@ -228,14 +228,14 @@ function projectOk(project, share = false) {
   return !project.slice(1).split('/').some(seg => seg === '' || seg === '.' || seg === '..');
 }
 
-// Windows 不分大小写。个别文件夹可以设成区分大小写：两种写法都在、又不是同一个文件夹，就不算同一个
+// Windows 不分大小写，但个别文件夹可以设成区分大小写。写法不同的，要查得到、又确实是同一个文件夹才算；查不了就不算
 function sameProject(a, b) {
   if (a === b) return true;
   if (!WIN || a.toLowerCase() !== b.toLowerCase()) return false;
   try {
     const [x, y] = [a, b].map(dir => fs.statSync(dir, { bigint: true }));
     return x.ino === y.ino && x.dev === y.dev;
-  } catch { return true; }
+  } catch { return false; }
 }
 // 允许过的文件夹后来被换成链接（搬走后留个联接），同一个路径就通到别处了：不再算允许。Windows 连上级一起查
 function linked(project) {
@@ -314,11 +314,28 @@ function realDir(dir) {
   if (!projectOk(dir)) return fsFail('PATH_INVALID');
   try {
     if (!fs.statSync(dir).isDirectory()) return fsFail('NOT_FOUND');
-    const real = winSlash(fs.realpathSync.native(dir)).normalize('NFC');
-    return { ok: true, path: real.toLowerCase() === dir.toLowerCase() ? real : dir }; // 经过符号链接的保持原样：Cindy 认的是用户打开的那个路径
-  } catch {
-    return fsFail('NOT_FOUND');
+    let real = null;
+    try { real = winSlash(fs.realpathSync.native(dir)).normalize('NFC'); } catch (error) { if (!WIN) throw error; } // 有的虚拟盘不支持
+    if (real?.toLowerCase() === dir.toLowerCase()) return { ok: true, path: real };
+    return { ok: true, path: WIN ? listedName(dir) ?? (real ? dir : unreadable()) : dir }; // 经过符号链接的保持原样：Cindy 认的是用户打开的那个路径
+  } catch (error) {
+    return fsFail(['ENOENT', 'ENOTDIR'].includes(error.code) ? 'NOT_FOUND' : 'WORKDIR_FS_FAILED'); // 没权限、一时读不了：不能说成没有
   }
+}
+const unreadable = () => { throw wbError('WORKDIR_FS_FAILED'); };
+// Windows：不解开链接，逐级看文件夹里登记的名字，得到真实大小写。有一级看不了就返回 null
+function listedName(dir) {
+  const [drive, ...segs] = dir.split('/');
+  let at = drive;
+  try {
+    for (const seg of segs) {
+      const names = fs.readdirSync(at + '/');
+      const name = names.includes(seg) ? seg : names.find(item => item.normalize('NFC').toLowerCase() === seg.toLowerCase());
+      if (!name) return null;
+      at += '/' + name;
+    }
+    return at.normalize('NFC');
+  } catch { return null; }
 }
 const winSlash = dir => (WIN ? dir.replace(/\\/g, '/').replace(/^[a-z]:/, head => head.toUpperCase()) : dir);
 const wbError = code => Object.assign(new Error(code), { wb: code });

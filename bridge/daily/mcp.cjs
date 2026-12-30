@@ -347,6 +347,7 @@ const NEXT_STEP = {
   HOST_TIMEOUT: 'The write may have completed: read back with whiteboard_read first, and retry with the same requestId and parameters only if missing.',
   SOCKET_DISCONNECTED: 'The write may have completed: read back with whiteboard_read first, and retry with the same requestId and parameters only if missing.',
   HOST_NOT_READY: 'Task Whiteboard in Cindy is still starting up; retry shortly.',
+  PROJECT_UNCONFIRMED: 'The project folder could not be checked just now and nothing was written; retry in a few seconds with the same requestId.',
   SOCKET_UNAVAILABLE: 'Cindy or the Task Whiteboard plugin is not running locally.',
 };
 

@@ -68,6 +68,10 @@ test('Windows: where a folder is set to be case sensitive, a grant for Docs does
   const { requestTool } = require('../app/server.cjs'); const code = async p => (await requestTool('codex', access.normalizeProject(p), { tool: 'board_open', args: {} }, state)).errorCode;
   access.grantAccess({ client: 'codex', project: path.join(top, 'Docs'), access: 'full', stateDir: state });
   assert.deepEqual([await code(path.join(top, 'Docs')), await code(path.join(top, 'docs'))], ['HOST_NOT_READY', 'NOT_AUTHORIZED']);
+  fs.renameSync(path.join(top, 'Docs'), path.join(home, 'away'));
+  assert.equal(await code(path.join(top, 'docs')), 'NOT_AUTHORIZED', 'the allowed folder is gone; another folder does not take its place');
+  fs.renameSync(path.join(home, 'away'), path.join(top, 'Docs'));
+  assert.deepEqual([await code(path.join(top, 'Docs')), await code(path.join(top, 'docs'))], ['HOST_NOT_READY', 'NOT_AUTHORIZED']);
 });
 test('Windows: an allowed folder, or a folder above it, that later becomes a junction is no longer allowed', { skip }, async t => {
   const home = temp(t); const state = path.join(home, '.cindy-whiteboard'); access.initState(state); worker(t, home); await until(() => endpoint(state));
@@ -101,6 +105,9 @@ test('Windows: read, list and open files by name; streams, junctions and scripts
   const exe = path.join(process.env.SystemRoot, 'explorer.exe').toLowerCase();
   assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line)).map(([a, b]) => [a.toLowerCase(), b]), [[exe, `"${path.join(dir, 'docs', '计划 & 说明.md')}"`], [exe, `/select,"${path.join(dir, 'run.bat')}"`], [exe, `/select,"${path.join(dir, 'docs')}"`]]);
   const real = await ask('wb/dir', { path: project.toLowerCase().replace(/^c/, 'C') }); assert.deepEqual(real, { ok: true, path: project });
+  fs.symlinkSync(dir, path.join(home, 'Link'), 'junction'); const link = home.replaceAll('\\', '/') + '/Link';
+  assert.deepEqual(await ask('wb/dir', { path: link.slice(0, -4) + 'link' }), { ok: true, path: link }, 'the name of the link itself, not its target');
+  assert.equal((await ask('wb/dir', { path: project + '/none' })).errorCode, 'NOT_FOUND');
 });
 test('Windows: copied text reaches the clipboard unchanged', { skip }, async () => {
   const { winLaunch } = require('../app/server.cjs'); const text = '中文 "引号" & %PATH%\nsecond line 🎨';

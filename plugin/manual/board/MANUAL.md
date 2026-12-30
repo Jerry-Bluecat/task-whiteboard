@@ -126,6 +126,7 @@ When an argument is wrong, the reply has `field` (such as `writes[2].data.kind`)
 | `PROJECT_BOARD_REQUIRED` | Progress and takeover exist only on the project board, and you are on a conversation board | Switch with `board_open({ "board": "project" })`, read it again, then write |
 | `BOARD_SWITCHED` | The user switched boards on the page and you have not read the new one. Nothing was written | Look first with `board_open` or `board_read`, then decide which board to write to. To use the old one, switch back with `board_open` |
 | `PROJECT_GRANT_REQUIRED` | The user has not allowed this companion on that project's board, or withdrew access | Ask the user to click **Allow** on this conversation's board, then open it again. Do not write elsewhere instead |
+| `PROJECT_UNCONFIRMED` | The plugin could not check the project folder just now. It may already have a board, so no empty one was opened. Nothing was written | Wait a few seconds and retry. If it continues, ask the user to restart Cindy; `board_open({ "board": "chat" })` still works meanwhile |
 | `PROJECT_NOT_FOUND` | No such folder | Check the absolute path; ask if unsure |
 | `PROJECT_NOT_ALLOWED` | Ordinary tasks cannot open another project's board, and nobody can open another companion's own board | Ask the user to open a task in that project |
 | `PROJECT_TASK_REQUIRED` | A companion on another project's board tried something that needs that folder | Ask the user to open a task in that project for it. Everything else works |

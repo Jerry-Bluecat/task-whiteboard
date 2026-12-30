@@ -4381,16 +4381,31 @@ function createBoardBackend(host, options = {}) {
     const dir = context.board_dir ?? context.workdir;
     return boardKeyFor({ ...context, workdir: typeof context.board_chat === 'string' ? dir : await oneDir(dir) });
   };
-  const dirNames = new Map(); // 写法 -> 编号用哪种写法
+  const dirNames = new Map(); // 写法 -> 编号用哪种写法。只记定得下来的：写过东西的，或核过磁盘的
+  const dirRuns = new Map(); // 写法 -> 正在认的那一次；同时来的一起等
   let dirTail = Promise.resolve();
   async function oneDir(dir) {
     if (!WIN_DIR.test(dir)) return dir;
-    if (!dirNames.has(dir)) {
-      const run = dirTail.then(async () => { if (!dirNames.has(dir)) dirNames.set(dir, await findDir(dir)); });
+    if (dirNames.has(dir)) return dirNames.get(dir);
+    if (!dirRuns.has(dir)) {
+      const run = dirTail.then(async () => {
+        const { name, sure } = await findDir(dir);
+        if (sure) dirNames.set(dir, name);
+        return name;
+      }).finally(() => dirRuns.delete(dir));
+      dirRuns.set(dir, run);
       dirTail = run.catch(() => {});
-      await run;
     }
-    return dirNames.get(dir) ?? oneDir(dir);
+    return dirRuns.get(dir);
+  }
+  // 磁盘上的真名。没有这个文件夹、或这种路径本来就不核（盘符根、网络共享、别的系统）：返回 path 为空。
+  // 没问成（后台没起来、超时、没权限）不能当成「没有」，抛 PROJECT_UNCONFIRMED，再试一次就好
+  async function diskDir(path, timeoutMs) {
+    const got = await host.node.request({ method: 'wb/dir', params: { path }, timeoutMs }).catch(() => null);
+    const found = got?.result ?? got;
+    if (found?.ok === true && typeof found.path === 'string') return { path: found.path };
+    if (['NOT_FOUND', 'PATH_INVALID'].includes(found?.errorCode)) return { path: null, missing: found.errorCode === 'NOT_FOUND' };
+    throw Object.assign(new Error('没能核对项目文件夹'), { code: 'PROJECT_UNCONFIRMED' });
   }
   async function findDir(dir) {
     await openChoices();
@@ -4406,16 +4421,17 @@ function createBoardBackend(host, options = {}) {
       return null;
     };
     let use = await firstWritten([dir, ...known]);
-    if (!use && host.node) { // 都没写过东西：再看磁盘上真实的大小写，那块可能有内容。问不到就算了
-      const found = await host.node.request({ method: 'wb/dir', params: { path: cleanDir(dir) }, timeoutMs: 3_000 }).catch(() => null);
-      const real = (found?.result ?? found)?.path;
-      if (typeof real === 'string' && real.toLowerCase() === fold) use = await firstWritten([real]);
+    let sure = true;
+    if (!use && host.node) { // 都没写过东西：再看磁盘上真实的大小写，那块可能有内容。没问成就先不给板，免得在空板上写出第二块
+      const { path: real, missing } = await diskDir(cleanDir(dir), 3_000);
+      if (real?.toLowerCase() === fold) use = await firstWritten([real]);
+      sure = Boolean(use) || !missing; // 文件夹现在不在（盘没插上）：先用着，不记死，回来了再认
     }
     const name = use ?? known[0] ?? cleanDir(dir);
-    if (known.includes(name)) return name;
+    if (known.includes(name)) return { name, sure };
     await library({ op: 'db.exec', dbPath: CHOICE_DB, sql: 'INSERT OR IGNORE INTO project_dir (dir, fold) VALUES (?, ?)', params: [name, fold] });
     for (const other of [...dirNames.keys()]) if (other.toLowerCase() === fold) dirNames.delete(other); // 多认出一种写法：别的写法重新认
-    return use ?? (await listed())[0] ?? name; // 都是空板时以最早登记的为准
+    return { name: use ?? (await listed())[0] ?? name, sure }; // 都是空板时以最早登记的为准
   }
 
   function openChoices() {
@@ -4500,6 +4516,9 @@ function createBoardBackend(host, options = {}) {
   // 0.17 时伙伴的对话也各有一块；写过东西的留着能打开，没写过的不再出现
   const hasOldChat = context => everWritten(context, 'chat');
 
+  // 只放过「项目那块一时认不出来」，别的错照抛
+  const unconfirmed = error => { if (error?.code !== 'PROJECT_UNCONFIRMED') throw error; return null; };
+
   async function chosenBoard(context) {
     const { board } = await taskState(context);
     if (isBot(context)) {
@@ -4509,7 +4528,8 @@ function createBoardBackend(host, options = {}) {
     if (board === 'chat' || board === 'project') return board;
     const cacheKey = JSON.stringify([context.session_id, context.workdir]);
     if (!guessedBoards.has(cacheKey)) {
-      const shared = await boardOf(context, 'project');
+      const shared = await boardOf(context, 'project').catch(unconfirmed);
+      if (!shared) return (await taskState(context)).board ?? 'chat'; // 项目那块一时认不出来：先用对话自己的，下次再看
       const kind = await serial(shared, async () => {
         const opened = await openBoardReadOnly(shared);
         if (opened.state !== 'ready' || opened.schemaVersion < 2) return 'chat';
@@ -4523,7 +4543,7 @@ function createBoardBackend(host, options = {}) {
 
   // 开着的页面正等在板上：叫醒它，让它跟着换、或看到要它点的「允许」
   async function wakePages(context, refs) {
-    for (const ref of refs) for (const wake of [...(await boardOf(context, ref)).watchers]) wake();
+    for (const ref of refs) for (const wake of [...(await boardOf(context, ref).catch(unconfirmed))?.watchers ?? []]) wake();
   }
 
   // 换板：那块真的打得开才记下来，免得记住一块打不开的、换不回来
@@ -4546,8 +4566,7 @@ function createBoardBackend(host, options = {}) {
     if (granted) return { ref: AWAY + granted };
     if (page || tool !== 'board_open') return refuse({ errorCode: 'PROJECT_GRANT_REQUIRED', project });
     // 写错路径会凭空多出一块空板：先核文件夹真的在，大小写也换成真的
-    const found = await host.node?.request({ method: 'wb/dir', params: { path: project }, timeoutMs: 10_000 }).catch(() => null);
-    let real = extProject((found?.result ?? found)?.path);
+    let real = host.node ? extProject((await diskDir(project, 10_000)).path) : null;
     if (!real) return refuse({ errorCode: 'PROJECT_NOT_FOUND', project });
     // 只差大小写：那个项目的任务已经按原来的写法用着一块板，就用那块，不另起一块
     if (real !== project && !await everWritten(context, AWAY + real) && await everWritten(context, AWAY + project)) real = project;
@@ -4638,7 +4657,8 @@ function createBoardBackend(host, options = {}) {
     if (action === 'allow') await changeGrant(context, project, true);
     if (action === 'revoke') {
       // 排进那块板的队里：正在写的先写完，排在后面的都会先看到已经收回
-      await serial(await boardOf(context, AWAY + project), () => changeGrant(context, project, false));
+      const board = await boardOf(context, AWAY + project).catch(unconfirmed); // 那块认不出来也要收得回
+      await (board ? serial(board, () => changeGrant(context, project, false)) : changeGrant(context, project, false));
       await wakePages(context, [AWAY + project]);
     }
     if (projectAsks.get(context.session_id) === project) projectAsks.delete(context.session_id);
@@ -12229,7 +12249,8 @@ function createBoardBackend(host, options = {}) {
     if (!['status', 'read', 'write'].includes(op)) return extFail('UNKNOWN_OP');
     if (op === 'status' && !(isObject(args) && Object.keys(args).length === 0)) return extFail('INVALID_ARGS');
     if (op === 'write' && access !== 'rw') return extFail('READ_ONLY');
-    const key = await keyOf({ workdir: dir });
+    let key;
+    try { key = await keyOf({ workdir: dir }); } catch (error) { return extFail(error.code === 'PROJECT_UNCONFIRMED' ? error.code : 'STORAGE_UNAVAILABLE'); }
     if (!key) return extFail('INVALID_PROJECT');
     const board = getBoard(key);
     return serial(board, async () => {
@@ -12299,6 +12320,7 @@ function resultText(tool, result) {
   if (result.errorCode === 'VERSION_CONFLICT') return '版本冲突，整批未写入。请用返回的最新版本核对改动。';
   const refused = projectRefusalText(result);
   if (refused) return refused;
+  if (result.errorCode === 'PROJECT_UNCONFIRMED') return '一时核对不了这个项目的文件夹，没有打开也没有写入：这个项目以前可能有白板，先不给空的。过几秒再试；一直这样就请用户重启 Cindy，这期间可以用 board_open({ board: "chat" }) 写在这个对话的白板上。';
   if (result.errorCode === 'PROJECT_BOARD_REQUIRED') return '项目进度和接手只放在项目的白板上，现在这块只在这个对话，没有写入。先调 board_open({ board: "project" }) 换过去再做；用户的页面会跟着换。';
   if (result.errorCode === 'BOARD_SWITCHED') return `用户刚把白板换到「${result.where}」，这次没有写入。先调 board_open 或 board_read 看清这块板再写；要写回原来那块，用 board_open 换回去。`;
   if (result.errorCode === 'TASK_CONTEXT_CHANGED') return '当前任务已切换，请在目标任务重新打开白板。';

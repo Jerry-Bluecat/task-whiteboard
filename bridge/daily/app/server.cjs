@@ -178,6 +178,7 @@ const HINTS = {
   INVALID_PROJECT: 'project must be a canonical absolute folder path (/path/to/project, or C:\\path\\to\\project on Windows), without .. or trailing slash.',
   SOCKET_UNAVAILABLE: 'Cannot connect to Task Whiteboard: Cindy is not running or the Task Whiteboard plugin is disabled. Ask the user to open Cindy and retry.',
   HOST_NOT_READY: 'Task Whiteboard in Cindy is still starting up; retry in a few seconds.',
+  PROJECT_UNCONFIRMED: 'The project folder could not be checked just now, so nothing was opened or written; retry in a few seconds.',
   KEY_MISSING: 'Local whiteboard connector is not initialized yet; ask the user to re-run setup.',
   STATE_DIR_MISSING: 'Local whiteboard connector is not initialized yet; ask the user to re-run setup.',
 };

@@ -4,8 +4,8 @@ const test = require('node:test'); const assert = require('node:assert/strict');
 const { createBoardBackend } = require('../main.js');
 const { createFakeHost } = require('../../work/agy-preview/fake-host.cjs');
 const P = 'C:/Users/ann/dev/周报 2026'; const BOT = 'C:/Users/ann/AppData/Roaming/Cindy/owners/o1/bots/kabi/workspace';
-function env(t, host = createFakeHost()) {
-  t.after(() => host.close());
+function env(t, shared) {
+  const host = shared ?? createFakeHost(); if (!shared) t.after(() => host.close());
   const asked = [];
   host.node = { request: async ({ method, params }) => { asked.push([method, params]);
     return method === 'wb/dir' && params.path.toLowerCase() === P.toLowerCase() ? { ok: true, path: P } : { ok: false, errorCode: 'NOT_FOUND' }; } };
@@ -77,11 +77,44 @@ test('0.20 的老板都找得回：小写盘符、只差大小写、磁盘上才
   // 第一次就用另一种大小写打开：问一下磁盘上的真名，直接接到老板
   const { call, host } = env(t); const id = await legacy(host, P, '老内容');
   assert.equal((await call(P.toLowerCase(), 'board_open', project)).boardKey, id);
-  // 磁盘问不到也开得了，之后见到老写法再接上
-  const lost = env(t); lost.host.node = { request: async () => { throw new Error('down'); } }; const back = await legacy(lost.host, 'C:/Work/Docs', 'x');
-  assert.equal((await lost.call('c:/work/docs', 'board_open', project)).ok, true);
-  assert.equal((await lost.call('C:/Work/Docs', 'board_open', project)).boardKey, back);
-  assert.equal((await lost.call('c:/work/docs', 'board_open', project)).boardKey, back);
+});
+const DOWN = { '没起来': async () => { throw new Error('down'); }, '超时': async () => ({ ok: false, errorCode: 'TIMEOUT' }), '没权限': async () => ({ ok: false, errorCode: 'WORKDIR_FS_FAILED' }), '没回话': async () => undefined };
+test('磁盘真名一时查不到：不拿空板顶上、也不让写；恢复后同一个路径接回老板，写入和重启后都在', async t => {
+  for (const [why, down] of Object.entries(DOWN)) {
+    const { call, host, backend } = env(t); const old = 'C:/Work/Docs'; const low = 'C:/work/docs'; const id = await legacy(host, old, 'OLD');
+    host.node = { request: down };
+    for (const [tool, args] of [['board_open', project], ['board_read', { ...project, op: 'list' }], ['board_write', note('NEW')]]) {
+      const got = await call(low, tool, args).catch(error => ({ errorCode: error.code })); assert.equal(got.errorCode, 'PROJECT_UNCONFIRMED', why + tool);
+    }
+    const ask = () => backend.externalOp({ client: 'codex', project: low, access: 'ro', op: 'status', args: {}, deadlineAt: Date.now() + 9000 });
+    assert.equal((await ask()).errorCode, 'PROJECT_UNCONFIRMED');
+    // 对话自己的板不受连累；写过东西的项目板不用问磁盘
+    assert.equal((await call(low, 'board_open', {}, 'fresh')).board, 'chat'); assert.equal((await call(low, 'board_open', { board: 'chat' }, 'fresh')).ok, true);
+    assert.equal((await call(old, 'board_open', project, 'same')).boardKey, id);
+    // 换一个后台（没见过老写法），先断后通，从头到尾只用同一个路径
+    const second = env(t); const same = await legacy(second.host, old, 'OLD'); const real = async ({ method }) => (method === 'wb/dir' ? { ok: true, path: old } : { ok: false, errorCode: 'NOT_FOUND' });
+    second.host.node = { request: down }; await assert.rejects(second.call(low, 'board_open', project), { code: 'PROJECT_UNCONFIRMED' });
+    second.host.node = { request: real };
+    assert.equal((await second.call(low, 'board_open', project)).boardKey, same, why);
+    const { doc_id, ...rest } = note('NEW').writes[0]; assert.equal((await second.call(low, 'board_write', { ...project, writes: [{ ...rest, doc_id: 'e2' }] })).ok, true);
+    const again = env(t, second.host); second.host.node = { request: down };
+    const text = await textOf(again.call, low); assert.match(text, /OLD/); assert.match(text, /NEW/);
+  }
+});
+test('文件夹暂时不在（盘没插上）：能用，但不记死；回来后同一个路径接回老板', async t => {
+  const { call, host } = env(t); const id = await legacy(host, 'C:/Work/Docs', 'OLD');
+  assert.equal((await call('C:/work/docs', 'board_open', project)).ok, true);
+  host.node = { request: async () => ({ ok: true, path: 'C:/Work/Docs' }) };
+  assert.equal((await call('C:/work/docs', 'board_open', project)).boardKey, id);
+});
+test('伙伴：查不到文件夹时说再试，不说没有；允许过的查不到也收得回', async t => {
+  const { call, host } = env(t); const up = host.node; const ask = { board: 'project', project: P };
+  host.node = { request: DOWN['没起来'] }; await assert.rejects(call(BOT, 'board_open', ask, 'k'), { code: 'PROJECT_UNCONFIRMED' });
+  host.node = up; await call(BOT, 'board_open', ask, 'k'); const allow = action => call(BOT, 'board_page_project', { action, project: P, expectedSession: 'k' }, 'k');
+  assert.equal((await allow('allow')).ok, true);
+  const later = env(t, host); host.node = { request: DOWN['没起来'] };
+  assert.equal((await later.call(BOT, 'board_page_project', { action: 'revoke', project: P, expectedSession: 'k' }, 'k')).ok, true);
+  assert.equal((await later.call(BOT, 'board_read', { ...ask, op: 'list' }, 'k')).errorCode, 'PROJECT_GRANT_REQUIRED');
 });
 test('0.20 时两种写法各有内容：两块都留着，各按原来的写法打开，重启后也一样', async t => {
   const { call, host } = env(t); const ids = [];

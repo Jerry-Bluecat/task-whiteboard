@@ -18,7 +18,7 @@
 - Automated tests run on Windows. The plugin has not been tried in Cindy on a Windows PC yet.
 - Companions, Codex and Antigravity cannot use a project on a network share (`\\server\share`) or a whole drive. Conversations in Cindy still have a board there.
 - Codex and Antigravity cannot use a project folder reached through a junction. Use the real folder.
-- Folder names that differ only in letter case share one project board, as in Cindy, even in a Windows folder set to be case sensitive.
+- Folder names that differ only in letter case share one project board, as in Cindy, even in a Windows folder set to be case sensitive. If 0.20.0 already saved separate boards under two spellings, both stay; open each one with its original spelling.
 
 ## 0.20.0
 
