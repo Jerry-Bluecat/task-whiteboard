@@ -1452,12 +1452,18 @@ function sha256(bytes) {
 }
 
 // Windows 上 Cindy 记的任务文件夹是 C:/a/b（正斜杠）。同一个文件夹别的写法（反斜杠、小写盘符、\\\\?\\ 前缀）都换成这一种，免得落到另一块板
-const WIN_DIR = /^(?:[A-Za-z]:[\\/]|\\\\)/;
+const WIN_DIR = /^(?:[A-Za-z]:[\\/]|\\\\|\/\/)/; // 网络共享 Cindy 记成 //服务器/共享
 function cleanDir(dir) {
   if (!WIN_DIR.test(dir)) return dir.replace(/\/+$/, '') || '/';
   const at = dir.replace(/^\\\\\?\\(UNC\\)?/i, (_, unc) => (unc ? '\\\\' : '')).replace(/\\/g, '/').replace(/\/+$/, '');
   return at[1] === ':' ? at[0].toUpperCase() + (at.length === 2 ? ':/' : at.slice(1)) : at;
 }
+// Windows 文件夹名里不许有的写法：空段、.、..、特殊字符、控制字符、结尾的点或空格、系统保留名
+const WIN_BAD = /^$|[<>:"\\|?*\u0000-\u001f\u007f]|[. ]$|^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i;
+// Cindy 任务的文件夹：盘符根、网络共享照样能用白板（0.20 就能用）；写法不规范的不收
+const winDirOk = dir => /^[A-Z]:\/$/.test(dir) || dir.replace(/^(?:[A-Z]:\/|\/\/)/, '').split('/').every(seg => !WIN_BAD.test(seg));
+// Windows 不分大小写：只差大小写就是同一个文件夹
+const sameDir = (a, b) => a === b || (WIN_DIR.test(a) && a.toLowerCase() === b.toLowerCase());
 
 async function boardKeyFor(context) {
   // 用同步算法：异步的 crypto.subtle 先算完的先排队，几乎同时来的两次操作会颠倒先后
@@ -4364,7 +4370,38 @@ function createBoardBackend(host, options = {}) {
   // 用那块板时的上下文。别的项目的板：Cindy 只让读写当前任务文件夹，所以那边的文件一律当作碰不到
   const contextFor = (context, ref) => (ref === 'chat' ? { ...context, board_chat: context.board_chat ?? taskChat(context) }
     : awayOf(ref) ? { ...context, workdir: awayOf(ref), workdir_is_local: false, board_away: homeOf(context) } : context);
-  const boardOf = async (context, ref) => getBoard(await boardKeyFor(ref === 'project' ? { workdir: context.workdir } : contextFor(context, ref)));
+  const boardOf = async (context, ref) => getBoard(await keyOf(ref === 'project' ? { workdir: context.workdir } : contextFor(context, ref)));
+
+  // 哪块板。Windows 的项目板先认出是不是同一个文件夹（只差大小写），编号沿用第一次见到的写法：老板的编号不变，几种写法也不会各开一块。
+  // 0.20 时两种写法各写过东西的，两块都留着，不藏内容。对话自己的板不经过这里
+  const keyOf = async context => boardKeyFor(typeof context.board_chat === 'string' || typeof context.workdir !== 'string' ? context
+    : { ...context, workdir: await oneDir(context.workdir) });
+  const dirNames = new Map(); // 写法 -> 编号用哪种写法
+  let dirTail = Promise.resolve();
+  async function oneDir(dir) {
+    if (!WIN_DIR.test(dir)) return dir;
+    if (!dirNames.has(dir)) {
+      const run = dirTail.then(async () => { if (!dirNames.has(dir)) dirNames.set(dir, await findDir(dir)); });
+      dirTail = run.catch(() => {});
+      await run;
+    }
+    return dirNames.get(dir) ?? oneDir(dir);
+  }
+  async function findDir(dir) {
+    await openChoices();
+    await library({ op: 'db.exec', dbPath: CHOICE_DB, sql: 'CREATE TABLE IF NOT EXISTS project_dir (dir TEXT PRIMARY KEY, fold TEXT NOT NULL)' });
+    const fold = dir.toLowerCase();
+    const known = (await query({ dbPath: CHOICE_DB }, 'SELECT dir FROM project_dir WHERE fold = ? ORDER BY rowid', [fold])).map(row => row.dir);
+    const written = async name => writtenOn(getBoard(await boardKeyFor({ workdir: name })));
+    let use = await written(dir) ? dir : null;
+    for (const name of known) use ??= await written(name) ? name : null;
+    use ??= known[0] ?? dir;
+    if (use === dir && !known.includes(dir)) {
+      await library({ op: 'db.exec', dbPath: CHOICE_DB, sql: 'INSERT OR IGNORE INTO project_dir (dir, fold) VALUES (?, ?)', params: [dir, fold] });
+      for (const name of [...dirNames.keys()]) if (name.toLowerCase() === fold) dirNames.delete(name); // 多认出一种写法：别的写法重新认
+    }
+    return use;
+  }
 
   function openChoices() {
     choicesReady ??= (async () => {
@@ -4437,8 +4474,8 @@ function createBoardBackend(host, options = {}) {
   }
 
   // 那块板有没有写过东西（只读，不建库）
-  async function everWritten(context, ref) {
-    const board = await boardOf(context, ref);
+  const everWritten = async (context, ref) => writtenOn(await boardOf(context, ref));
+  function writtenOn(board) {
     return serial(board, async () => {
       if ((await openBoardReadOnly(board)).state !== 'ready') return false;
       const [row] = await query(board, 'SELECT 1 AS hit FROM board_changes LIMIT 1');
@@ -4487,9 +4524,11 @@ function createBoardBackend(host, options = {}) {
     const refuse = ({ errorCode, project: dir }) => ({ fail: { ok: false, errorCode, project: dir, where: projectLabel(dir) } });
     const project = typeof given === 'string' && given ? extProject(cleanDir(given)) : null;
     if (!project) return { fail: argFailure('INVALID_ARGS', 'project', '项目文件夹的绝对路径') };
-    if (project === homeOf(context)) return { ref: 'project' };
+    if (sameDir(project, homeOf(context))) return { ref: 'project' };
     if (!isBot(context) || BOT_HOME.test(project)) return refuse({ errorCode: 'PROJECT_NOT_ALLOWED', project });
-    if ((await grantedProjects(context)).has(project)) return { ref: AWAY + project };
+    const grantedAs = async dir => [...await grantedProjects(context)].find(item => sameDir(item, dir));
+    const granted = await grantedAs(project);
+    if (granted) return { ref: AWAY + granted };
     if (page || tool !== 'board_open') return refuse({ errorCode: 'PROJECT_GRANT_REQUIRED', project });
     // 写错路径会凭空多出一块空板：先核文件夹真的在，大小写也换成真的
     const found = await host.node?.request({ method: 'wb/dir', params: { path: project }, timeoutMs: 10_000 }).catch(() => null);
@@ -4498,7 +4537,8 @@ function createBoardBackend(host, options = {}) {
     // 只差大小写：那个项目的任务已经按原来的写法用着一块板，就用那块，不另起一块
     if (real !== project && !await everWritten(context, AWAY + real) && await everWritten(context, AWAY + project)) real = project;
     if (BOT_HOME.test(real)) return refuse({ errorCode: 'PROJECT_NOT_ALLOWED', project: real });
-    if ((await grantedProjects(context)).has(real)) return { ref: AWAY + real };
+    const grantedReal = await grantedAs(real);
+    if (grantedReal) return { ref: AWAY + grantedReal };
     projectAsks.set(context.session_id, real);
     await wakePages(context, [await chosenBoard(context)]);
     return refuse({ errorCode: 'PROJECT_GRANT_REQUIRED', project: real });
@@ -11676,6 +11716,7 @@ function createBoardBackend(host, options = {}) {
     const raw = typeof dir === 'string' && WIN_DIR.test(dir) ? { ...given, session_context: { ...given.session_context, workdir: cleanDir(dir) } } : given;
     const session = raw.session_context?.session_id;
     if (typeof session !== 'string' || session.length === 0) return failure('TASK_CONTEXT_REQUIRED');
+    if (raw !== given && !winDirOk(raw.session_context.workdir)) return failure('WORKDIR_UNAVAILABLE');
     // 嵌在对话里的卡，Cindy 不告诉它是哪个对话：打开时传空的，这里告诉它；之后照样每次核对
     if (tool === 'board_open' && raw.expectedSession === '') {
       const opened = await handle({ tool, args: { ...raw, expectedSession: session }, callId });
@@ -11720,7 +11761,7 @@ function createBoardBackend(host, options = {}) {
     if (tool === 'board_page_asset') return pageAsset(args, callId, session);
     if (tool === 'board_page_workdir_file') return pageWorkdirFile(args, callId);
     if (tool === 'board_import_image') return importImage(args, callId);
-    const key = await boardKeyFor(context);
+    const key = await keyOf(context);
     if (!key) return failure('TASK_CONTEXT_REQUIRED');
     const board = getBoard(key);
     board.chatOnly = typeof context.board_chat === 'string';
@@ -11871,10 +11912,8 @@ function createBoardBackend(host, options = {}) {
   function extProject(project) {
     if (typeof project !== 'string' || project.length < 1 || project.length > 4096) return null;
     if (project.normalize('NFC') !== project) return null;
-    // Windows：C:/a/b；盘符根和 //服务器/共享 不收。段里不能有 Windows 不许的字符，也不能以点或空格结尾（系统会悄悄去掉，变成另一个写法）
-    if (/^[A-Z]:\/[^/]/.test(project)) {
-      return project.slice(3).split('/').every(seg => seg !== '' && !/[<>:"\\|?*\u0000-\u001f\u007f]|[. ]$/.test(seg)) ? project : null;
-    }
+    // Windows：C:/a/b；盘符根和 //服务器/共享 不收
+    if (/^[A-Z]:\/[^/]/.test(project)) return winDirOk(project) ? project : null;
     if (!project.startsWith('/')) return null;
     if (/[\u0000-\u001f\u007f]/.test(project)) return null;
     if (project === '/') return project;
@@ -12174,7 +12213,7 @@ function createBoardBackend(host, options = {}) {
     if (!['status', 'read', 'write'].includes(op)) return extFail('UNKNOWN_OP');
     if (op === 'status' && !(isObject(args) && Object.keys(args).length === 0)) return extFail('INVALID_ARGS');
     if (op === 'write' && access !== 'rw') return extFail('READ_ONLY');
-    const key = await boardKeyFor({ workdir: dir });
+    const key = await keyOf({ workdir: dir });
     if (!key) return extFail('INVALID_PROJECT');
     const board = getBoard(key);
     return serial(board, async () => {

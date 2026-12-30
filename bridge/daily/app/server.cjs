@@ -14,7 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 
-const { getStateDir, normalizeProject, readGrantsFile, grantAccess, assertPrivateDir, assertPrivateFile, endpointOf, KEY_RE } = require('../access.cjs');
+const { getStateDir, normalizeProject, sameProject, readGrantsFile, grantAccess, assertPrivateDir, assertPrivateFile, endpointOf, KEY_RE } = require('../access.cjs');
 
 // In repo: bridge/daily/app -> plugin/; in installed runtime bundle: app -> plugin/
 const PLUGIN_DIR = ['../../../plugin', '../plugin'].map(rel => path.resolve(__dirname, rel)).find(dir => fs.existsSync(path.join(dir, 'ghost.json')));
@@ -222,11 +222,13 @@ function createBoardServer({ client = 'agy', stateDir = getStateDir(), downloads
   const allowed = () => {
     try { return readGrantsFile(stateDir).grants.filter(g => g.client === client && g.access === 'full').map(g => g.project); } catch { return []; }
   };
+  // Written the way it was allowed, so one Windows folder is not listed or opened twice
+  const asAllowed = (project, ok = allowed()) => ok.find(item => sameProject(item, project)) ?? project;
   const projectList = (near = []) => {
     const ok = allowed();
-    const last = readLast();
+    const last = asAllowed(readLast(), ok);
     return { projects: ok.map(project => ({ project, name: path.basename(project) || project })),
-      last: ok.includes(last) ? last : null, workspaces: [...new Set([...near, ...roots])].filter(root => !ok.includes(root)) };
+      last: ok.includes(last) ? last : null, workspaces: [...new Set([...near, ...roots].map(root => asAllowed(root, ok)))].filter(root => !ok.includes(root)) };
   };
 
   function shot(data) {
@@ -347,11 +349,11 @@ function createBoardServer({ client = 'agy', stateDir = getStateDir(), downloads
     if (name === 'board_open' && project === undefined) {
       const near = workspacesOf(meta);
       const ok = allowed();
-      const here = near.length ? near : roots.filter(root => ok.includes(root));
+      const here = near.length ? near : roots.map(root => asAllowed(root, ok)).filter(root => ok.includes(root));
       if (here.length !== 1) return reply({ ok: true, host: { ...(chat ? { chat } : {}), pick: true, ...projectList(near) } }, 'Ask the user to pick a project on the whiteboard page.');
       [project] = here;
     }
-    try { project = normalizeProject(project); } catch { return failReply('INVALID_PROJECT'); }
+    try { project = asAllowed(normalizeProject(project)); } catch { return failReply('INVALID_PROJECT'); }
     const host = { project, name: path.basename(project) || project, board, ...(chat ? { chat } : {}) };
     if (name === 'board_page_asset') {
       if (!allowed().includes(project)) return notAuthorized(project);

@@ -19,6 +19,7 @@ const {
   assertPrivateDir,
   assertPrivateFile,
   normalizeProject,
+  sameProject,
   endpointOf,
   readGrantsFile,
 } = require('./access.cjs');
@@ -27,7 +28,7 @@ const {
 function localGrantFor(client, project, stateDir) {
   try {
     const file = readGrantsFile(stateDir);
-    const hits = file.grants.filter(g => g && g.client === client && g.project === project).map(g => g.access);
+    const hits = file.grants.filter(g => g && g.client === client && sameProject(g.project, project)).map(g => g.access);
     if (hits.length === 0) return 'none';
     return new Set(hits).size === 1 ? hits[0] : 'conflicting';
   } catch {

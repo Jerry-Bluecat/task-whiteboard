@@ -211,12 +211,12 @@ function readKey(client) {
 // Windows 不许出现在名字里的字符（冒号还会指到文件的附加流），结尾的点和空格会被系统悄悄去掉
 const WIN_BAD = /[<>:"\\|?*\u0000-\u001f\u007f]|[. ]$|^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i;
 // 规范绝对路径：以 / 开头，没有 .、..、空段和结尾斜线（根目录除外），不含控制字符；不做 realpath
-// Windows 上是 C:/a/b 或 //服务器/共享/…（大写盘符、正斜杠），盘符根不收
-function projectOk(project) {
+// Windows 上是 C:/a/b（大写盘符、正斜杠），盘符根不收；//服务器/共享/… 只有 Cindy 自己的任务能用（share）
+function projectOk(project, share = false) {
   if (typeof project !== 'string' || project.length < 1 || project.length > 4096) return false;
   if (WIN) {
     const head = /^(?:[A-Z]:(?=\/[^/])|\/(?=\/[^/]+\/[^/]))/.exec(project);
-    return Boolean(head) && project.normalize('NFC') === project
+    return Boolean(head) && (share || head[0] !== '/') && project.normalize('NFC') === project
       && project.slice(head[0].length + 1).split('/').every(seg => seg !== '' && !WIN_BAD.test(seg));
   }
   if (!project.startsWith('/')) return false;
@@ -226,6 +226,16 @@ function projectOk(project) {
   if (project === '/') return true;
   if (project.endsWith('/')) return false;
   return !project.slice(1).split('/').some(seg => seg === '' || seg === '.' || seg === '..');
+}
+
+const sameProject = (a, b) => a === b || (WIN && a.toLowerCase() === b.toLowerCase()); // Windows 不分大小写
+// 允许过的文件夹后来被换成链接（搬走后留个联接），同一个路径就通到别处了：不再算允许。Windows 连上级一起查
+function linked(project) {
+  const parts = project.split('/');
+  for (let n = WIN ? 2 : parts.length; n <= parts.length; n += 1) {
+    try { if (fs.lstatSync(parts.slice(0, n).join('/')).isSymbolicLink()) return true; } catch { return false; }
+  }
+  return false;
 }
 
 // 每次现读：{ version:1, grants:[{project, client, access}] }，逐条精确匹配，不认前缀、不列项目
@@ -246,13 +256,13 @@ function lookupGrant(client, project) {
     // progress: true 是可选的一项：这一端能在 status 里只读看到这个项目的进度区
     if ((keys !== 'access,client,project' && !(keys === 'access,client,progress,project' && g.progress === true)) || !CLIENTS.has(g.client) || !projectOk(g.project)
       || !(g.access === 'ro' || g.access === 'rw' || (g.access === 'full' && FULL_CLIENTS.has(g.client)))) return { error: 'GRANTS_UNAVAILABLE' };
-    if (g.client === client && g.project === project) {
+    if (g.client === client && sameProject(g.project, project)) {
       found.add(g.access);
       if (g.progress === true) progress = true;
     }
   }
   if (found.size > 1) return { error: 'GRANTS_UNAVAILABLE' };
-  return { access: found.size ? [...found][0] : null, progress };
+  return { access: found.size && !linked(project) ? [...found][0] : null, progress };
 }
 
 // ---------- 项目文件（只给 Cindy 外的整套白板用）----------
@@ -272,7 +282,7 @@ function projectFs(params) {
 }
 // Cindy 自己的任务读、开项目文件（Cindy 的读文件接口不认中文名）：只有 main.js 能发来，项目就是那个任务的文件夹；不给写和删
 function hostFile(params) {
-  if (!plainObject(params) || !projectOk(params.project) || !['read', 'list', 'open'].includes(params.op)) return fsFail('PATH_INVALID');
+  if (!plainObject(params) || !projectOk(params.project, true) || !['read', 'list', 'open'].includes(params.op)) return fsFail('PATH_INVALID');
   return fsOp(params);
 }
 function fsOp(params) {
@@ -568,16 +578,22 @@ function scheduleListen() {
   retryTimer = setTimeout(() => { retryTimer = null; tryListen(); }, LISTEN_RETRY_MS);
 }
 
+// Windows：board.pipe 里还是不是自己的管道名。一时读不了（被别的程序占着）不算变
+const pipeIsMine = () => { try { return readPrivateFile(SOCKET_PATH, 200).toString('utf8') === pipeName; } catch (error) { return !(error.code === 'ENOENT' || error.code === undefined); } };
+let pipeName = null;
+
 // 看门狗：正在监听时，目录被改得不安全、或 board.sock 被删/换成别的文件，就停掉当前监听，回到重试
 let socketIno = null;
 setInterval(() => {
   if (!listening || !server) return;
   let ok = privateDirOk();
-  if (ok) {
+  // Windows：名字被改坏、删掉，或另一个 worker 换成了它的：停掉自己这条，再按平常的办法试——那条连得上就等，连不上就重新写。两个同时启动也靠这里收成一个
+  if (ok && WIN) ok = pipeIsMine();
+  else if (ok) {
     try {
       const st = fs.lstatSync(SOCKET_PATH);
       // 路径被换成别的文件或别人的 socket：不关自己（关闭会顺手删掉那个路径），留给人处理
-      if (!(WIN ? st.isFile() : st.isSocket()) || (socketIno !== null && st.ino !== socketIno)) return;
+      if (!st.isSocket() || (socketIno !== null && st.ino !== socketIno)) return;
     } catch {
       ok = false; // board.sock 被删了：关掉旧监听重新建
     }
@@ -588,7 +604,7 @@ setInterval(() => {
   listening = false;
   socketIno = null;
   try { old.close(); } catch { /* 忽略 */ }
-  scheduleListen();
+  if (WIN) tryListen(); else scheduleListen();
 }, LISTEN_RETRY_MS);
 
 // 旧 socket：本用户的 socket 且连不上才删；连得上说明另一个 worker 在用，不动它；不是 socket 的一律不删
@@ -598,7 +614,11 @@ function readPipeName() {
 }
 function clearStalePipe(next) {
   const name = readPipeName();
-  if (!name) return next(!fs.existsSync(SOCKET_PATH) || fs.lstatSync(SOCKET_PATH).isFile());
+  if (!name) {
+    let free = false;
+    try { free = fs.lstatSync(SOCKET_PATH).isFile(); } catch (error) { free = error.code === 'ENOENT'; }
+    return next(free);
+  }
   const probe = net.connect(name);
   probe.once('connect', () => { probe.destroy(); log('board.pipe is already in use by another process; retrying'); next(false); });
   probe.once('error', () => next(true));
@@ -612,13 +632,13 @@ function listenOnPipe() {
     try {
       fs.writeFileSync(tmp, name);
       replaceFile(tmp, SOCKET_PATH);
-      socketIno = fs.lstatSync(SOCKET_PATH).ino;
     } catch {
       try { fs.unlinkSync(tmp); } catch { /* 没写成就没有 */ }
       srv.close();
       scheduleListen();
       return;
     }
+    pipeName = name;
     server = srv;
     listening = true;
     srv.on('error', () => {});
@@ -663,7 +683,7 @@ function shutdown() {
   failAllPending('HOST_DISCONNECTED');
   if (server) {
     try { server.close(); } catch { /* 忽略 */ }
-    if (WIN) { try { if (fs.lstatSync(SOCKET_PATH).ino === socketIno) fs.unlinkSync(SOCKET_PATH); } catch { /* 已经没了 */ } }
+    if (WIN) { try { if (readPipeName() === pipeName) fs.unlinkSync(SOCKET_PATH); } catch { /* 已经没了 */ } }
   }
   setTimeout(() => process.exit(0), 50).unref?.();
 }

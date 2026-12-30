@@ -23,7 +23,9 @@ const LINK = `codex://plugins/${NAME}@${MARKET}/app/board_open`;
 const say = text => console.log(text);
 const writeJson = (file, value) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n'); };
 const serverFor = client => ({ command: NODE, args: [path.join(APP, 'mcp.cjs'), '--client', client], env: { WB_BUILD: String(Date.now()) } });
-const isOurs = entry => !entry?.args?.includes('--text-only') && [entry?.command, ...(entry?.args ?? [])].some(item => /(?:^|[\\/])mcp\.cjs$/.test(String(item)));
+// Our earlier connector always ran mcp.cjs with "--client <this client>". Anything else under the same name is the user's own: keep it
+const isOurs = (entry, client) => { const args = (entry?.args ?? []).map(String); const at = args.findIndex(item => /(?:^|[\\/])mcp\.cjs$/.test(item));
+  return at !== -1 && args[at + 1] === '--client' && args[at + 2] === client && !args.includes('--text-only'); };
 
 function backup(file) {
   const target = `${file}.${new Date().toISOString().replace(/[-:]|\..*/g, '')}.whiteboard-bak`;
@@ -86,7 +88,7 @@ function installAgy() {
   const file = path.join(AGY_CONFIG, 'mcp_config.json');
   let config;
   try { config = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return; }
-  if (!isOurs(config.mcpServers?.[NAME])) return;
+  if (!isOurs(config.mcpServers?.[NAME], 'agy')) return;
   say(`  Replaced legacy connector. Configuration backup at ${backup(file)}`);
   delete config.mcpServers[NAME];
   writeJson(file, config);
@@ -123,7 +125,7 @@ function installCodex() {
 
   let old;
   try { old = JSON.parse(codex('mcp', 'get', NAME, '--json').out); } catch { return; }
-  if (!isOurs(old.transport ?? old)) return;
+  if (!isOurs(old.transport ?? old, 'codex')) return;
   const saved = backup(path.join(CODEX_HOME, 'config.toml'));
   say(codex('mcp', 'remove', NAME).ok ? `  Replaced legacy connector. Configuration backup at ${saved}` : `  Legacy connector remains. Inspect before removing with codex mcp remove ${NAME}`);
 }

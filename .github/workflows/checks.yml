@@ -34,6 +34,10 @@ jobs:
             if kill -0 $pid 2>/dev/null; then echo "::error::$file did not finish"; kill -9 $pid; failed=1; else wait $pid || failed=1; fi
           done
           exit $failed
+      - name: Windows tests without the test adapter
+        if: always() && runner.os == 'Windows'
+        timeout-minutes: 4
+        run: node --test --test-timeout=60000 bridge/daily/test/windows.test.cjs plugin/test/windows-paths.test.cjs
       - name: Validate public files
         if: always()
         run: node tools/check-release.cjs

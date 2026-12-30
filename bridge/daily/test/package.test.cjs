@@ -104,6 +104,8 @@ test('安装包：Codex 装到一半失败，原来的接入一个字不少；--
   assert.equal(fs.readdirSync(codexHome).filter(name => name.endsWith('.whiteboard-bak')).length, 1);
   entry('--text-only');
   assert.doesNotMatch(run(['install', '--no-cindy', '--only', 'codex']).log, /mcp remove/);
+  fs.writeFileSync(path.join(home, 'entry'), JSON.stringify({ transport: { command: 'node', args: ['/mine/mcp.cjs'] } })); // 用户自己的同名接入：不动
+  assert.doesNotMatch(run(['install', '--no-cindy', '--only', 'codex']).log, /mcp remove/);
   const stuck = run(['uninstall'], 'plugin remove');
   assert.equal(stuck.status, 1);
   assert.match(stuck.stdout, /removal incomplete/);

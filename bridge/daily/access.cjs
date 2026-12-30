@@ -91,13 +91,22 @@ function releaseStateLock(lock) {
     const raw = fs.readFileSync(lock.lockPath, 'utf8');
     const parsed = JSON.parse(raw);
     if (parsed && parsed.lockId === lock.lockId && parsed.pid === process.pid) {
-      fs.unlinkSync(lock.lockPath);
+      whenFree(() => fs.unlinkSync(lock.lockPath));
     }
   } catch {
     // Never unlink another process's lock
   }
 }
 
+// An editor or virus scanner can briefly hold a file open on Windows
+function whenFree(run) {
+  for (let n = 0; ; n += 1) {
+    try { return run(); } catch (err) {
+      if (!WIN || n >= 10 || !WIN_BUSY.has(err.code)) throw err;
+      sleepSync(40);
+    }
+  }
+}
 const sameFile = (a, b) => a.ino === b.ino && (WIN || a.dev === b.dev);
 
 function withStateLock(dirPath, fn, opts = {}) {
@@ -201,8 +210,17 @@ function normalizeProject(rawProject, { rejectSymlinkOnDisk = false } = {}) {
   return stripped;
 }
 
+// Windows folder names ignore case: C:/Work and C:/work are one project
+const sameProject = (a, b) => a === b || (WIN && typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase());
+
 function assertRealDir(stripped) {
   try {
+    // On Windows a parent folder can be a junction too, and could later lead somewhere else
+    if (WIN) {
+      for (let at = stripped.indexOf('/', 3); at !== -1; at = stripped.indexOf('/', at + 1)) {
+        if (fs.lstatSync(stripped.slice(0, at)).isSymbolicLink()) throw errWithCode('SYMLINK_REJECTED', `${stripped.slice(0, at)} is a link; use the real folder path`);
+      }
+    }
     const leaf = fs.lstatSync(stripped);
     if (leaf.isSymbolicLink()) {
       throw errWithCode('SYMLINK_REJECTED', 'project path is a symlink; use the real directory path');
@@ -241,15 +259,6 @@ function validateAccess(access) {
   return access;
 }
 
-// An editor or virus scanner can briefly hold the target open on Windows
-function replaceFile(from, to) {
-  for (let n = 0; ; n += 1) {
-    try { fs.renameSync(from, to); return; } catch (err) {
-      if (!WIN || n >= 10 || !WIN_BUSY.has(err.code)) throw err;
-      sleepSync(40);
-    }
-  }
-}
 
 // Where the worker listens: the socket path, or the pipe name on Windows. Null when it is not running.
 function endpointOf(stateDir) {
@@ -286,7 +295,7 @@ function writeFileAtomic0600(dirPath, fileName, content, expectedBefore = undefi
         : (nowSnap !== null && sameFile(nowSnap, expectedBefore) && nowSnap.sha256 === expectedBefore.sha256);
       if (!same) throw errWithCode('CONCURRENT_MODIFICATION', 'Grants file changed before commit; stale write rejected');
     }
-    replaceFile(tmpPath, target);
+    whenFree(() => fs.renameSync(tmpPath, target));
   } catch (err) {
     if (fd !== null) {
       try { fs.closeSync(fd); } catch {}
@@ -404,7 +413,7 @@ function grantAccess({ client, project, access, progress = false, stateDir = get
     const grantsPath = path.join(stateDir, 'grants.json');
     const beforeSnap = fileDigestOrNull(grantsPath);
     const data = readGrantsFile(stateDir);
-    const next = data.grants.filter(g => !(g.client === c && g.project === p));
+    const next = data.grants.filter(g => !(g.client === c && sameProject(g.project, p)));
     const grant = { project: p, client: c, access: a, ...(progress === true ? { progress: true } : {}) };
     next.push(grant);
     next.sort((x, y) => x.project.localeCompare(y.project) || x.client.localeCompare(y.client));
@@ -426,7 +435,7 @@ function revokeAccess({ client, project, stateDir = getStateDir(), lockTimeoutMs
     const grantsPath = path.join(stateDir, 'grants.json');
     const beforeSnap = fileDigestOrNull(grantsPath);
     const data = readGrantsFile(stateDir);
-    const next = data.grants.filter(g => !(g.client === c && g.project === p));
+    const next = data.grants.filter(g => !(g.client === c && sameProject(g.project, p)));
     const removed = next.length !== data.grants.length;
     if (removed) {
       writeFileAtomic0600(stateDir, 'grants.json', JSON.stringify({ version: 1, grants: next }, null, 2) + '\n', beforeSnap);
@@ -525,6 +534,7 @@ module.exports = {
   endpointOf,
   assertNoSymlinkAncestors,
   normalizeProject,
+  sameProject,
   validateClient,
   validateAccess,
   readGrantsFile,

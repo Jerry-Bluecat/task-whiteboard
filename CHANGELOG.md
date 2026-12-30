@@ -8,10 +8,15 @@
 - A Windows package with `Install.cmd`.
 - Shortcut hints show Ctrl and Shift on Windows.
 
+### Changed
+
+- Codex and Antigravity lose access to an allowed project folder that is later replaced by a link. Allow the real folder instead.
+- The installer leaves a custom `cindy-whiteboard` entry alone unless it matches the earlier connector.
+
 ### Known limits
 
 - Automated tests run on Windows. The plugin has not been tried in Cindy on a Windows PC yet.
-- Projects on network shares (`\\server\share`) cannot be used by companions, Codex or Antigravity.
+- Companions, Codex and Antigravity cannot use a project on a network share (`\\server\share`), a whole drive, or a folder reached through a junction. Conversations in Cindy still have a board on network shares and whole drives.
 
 ## 0.20.0
 

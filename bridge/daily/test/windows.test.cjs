@@ -28,6 +28,49 @@ test('Windows: the worker listens on a random pipe that the client can find; a s
   await new Promise((done, fail) => net.connect(next).once('connect', function () { this.destroy(); done(); }).once('error', fail));
   fs.writeFileSync(path.join(state, 'board.pipe'), '\\\\.\\pipe\\someone-else'); assert.throws(() => access.endpointOf(state), { code: 'INVALID_SOCKET' });
 });
+const endpoint = state => { try { return access.endpointOf(state); } catch { return null; } };
+const reaches = name => new Promise(done => net.connect(name).once('connect', function () { this.destroy(); done(true); }).once('error', () => done(false)));
+test('Windows: a damaged, replaced or deleted board.pipe is repaired; exit leaves a newer name alone', { skip }, async t => {
+  const home = temp(t); const state = path.join(home, '.cindy-whiteboard'); access.initState(state); const file = path.join(state, 'board.pipe');
+  const only = worker(t, home); let name = await until(() => endpoint(state));
+  const dead = '\\\\.\\pipe\\cindy-whiteboard-' + '0'.repeat(32);
+  for (const [how, harm] of [['damaged', () => fs.writeFileSync(file, 'x')], ['stale name', () => fs.writeFileSync(file, dead)], ['deleted', () => fs.unlinkSync(file)],
+    ['new file', () => { fs.writeFileSync(file + '2', 'junk'); fs.renameSync(file + '2', file); }]]) {
+    harm(); const now = await until(() => { const next = endpoint(state); return next && next !== name && next !== dead && next; });
+    assert.ok(now, how); assert.equal(await reaches(now), true, how); name = now;
+  }
+  fs.writeFileSync(file, dead); const gone = new Promise(done => only.child.once('exit', done)); only.child.stdin.end(); await gone;
+  assert.equal(fs.readFileSync(file, 'utf8'), dead);
+});
+test('Windows: two workers starting together settle on one pipe, and the other takes over when it stops', { skip }, async t => {
+  const home = temp(t); const state = path.join(home, '.cindy-whiteboard'); access.initState(state);
+  const pair = [worker(t, home), worker(t, home)]; await until(() => endpoint(state)); await new Promise(done => setTimeout(done, 7000));
+  const name = endpoint(state); assert.equal(await reaches(name), true);
+  const live = await Promise.all(pair.map(item => item.ask('wb/attach', {}))); assert.deepEqual(live.map(item => item.listening).sort(), [false, true]);
+  pair[live.findIndex(item => item.listening)].child.stdin.end();
+  const next = await until(() => { const now = endpoint(state); return now && now !== name && now; }); assert.equal(await reaches(next), true);
+});
+test('Windows: a grant covers one folder in any letter case, and removing it in another case removes it', { skip }, async t => {
+  const home = temp(t); const state = path.join(home, '.cindy-whiteboard'); access.initState(state); const dir = path.join(home, 'Work Docs'); fs.mkdirSync(dir);
+  const project = dir.replaceAll('\\', '/'); const low = 'c' + project.toLowerCase().slice(1); worker(t, home); await until(() => endpoint(state));
+  const { requestTool } = require('../app/server.cjs'); const code = async p => (await requestTool('codex', access.normalizeProject(p), { tool: 'board_open', args: {} }, state)).errorCode;
+  access.grantAccess({ client: 'codex', project: dir, access: 'full', stateDir: state }); access.grantAccess({ client: 'codex', project: low, access: 'full', stateDir: state });
+  assert.equal(access.readGrantsFile(state).grants.length, 1);
+  assert.deepEqual([await code(project), await code(low)], ['HOST_NOT_READY', 'HOST_NOT_READY'], 'allowed; only Cindy is missing here');
+  assert.equal(access.revokeAccess({ client: 'codex', project: dir.toUpperCase(), stateDir: state }).removed, true);
+  assert.deepEqual([await code(project), await code(low)], ['NOT_AUTHORIZED', 'NOT_AUTHORIZED']);
+});
+test('Windows: an allowed folder, or a folder above it, that later becomes a junction is no longer allowed', { skip }, async t => {
+  const home = temp(t); const state = path.join(home, '.cindy-whiteboard'); access.initState(state); worker(t, home); await until(() => endpoint(state));
+  const { requestTool } = require('../app/server.cjs'); const code = async p => (await requestTool('codex', access.normalizeProject(p), { tool: 'board_open', args: {} }, state)).errorCode;
+  const top = path.join(home, 'dev'); const dir = path.join(top, 'app'); const grant = p => access.grantAccess({ client: 'codex', project: p, access: 'full', stateDir: state });
+  fs.mkdirSync(dir, { recursive: true }); grant(dir); assert.equal(await code(dir), 'HOST_NOT_READY');
+  fs.renameSync(dir, path.join(home, 'moved')); fs.symlinkSync(path.join(home, 'moved'), dir, 'junction');
+  assert.equal(await code(dir), 'NOT_AUTHORIZED'); assert.throws(() => grant(dir), { code: 'SYMLINK_REJECTED' });
+  fs.rmdirSync(dir); fs.renameSync(path.join(home, 'moved'), dir); assert.equal(await code(dir), 'HOST_NOT_READY', 'moved back');
+  fs.renameSync(top, path.join(home, 'dev2')); fs.symlinkSync(path.join(home, 'dev2'), top, 'junction');
+  assert.equal(await code(dir), 'NOT_AUTHORIZED'); assert.throws(() => grant(dir), { code: 'SYMLINK_REJECTED' });
+});
 test('Windows: project paths are stored the way Cindy stores them; drives, shares and reserved names are refused', { skip }, t => {
   const home = temp(t); const dir = path.join(home, '周报 2026'); fs.mkdirSync(dir); const want = dir.replaceAll('\\', '/');
   for (const same of [dir, dir + '\\', want, want[0].toLowerCase() + want.slice(1), '\\\\?\\' + dir]) assert.equal(access.normalizeProject(same), want);
@@ -81,4 +124,24 @@ test('Windows: Install.cmd connects both clients, repeats safely and uninstalls 
   const hello = spawnSync(board.command, board.args, { env, encoding: 'utf8', input: '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{}}}\n' });
   assert.match(hello.stdout, /"serverInfo"/);
   assert.match(run('status').stdout, /Antigravity: connected\s+Codex: connected/); assert.equal(run('uninstall').status, 0); assert.ok(!fs.existsSync(path.join(home, '.cindy-whiteboard/app'))); assert.notEqual(run('nonsense').status, 0);
+});
+test('Windows: double-clicking Install.cmd works from a Chinese folder; a failed setup keeps the old entry; custom entries stay; a failed removal says so', { skip }, t => {
+  const home = temp(t); const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugin/ghost.json'), 'utf8')).version;
+  const cindy = path.join(home, `task-whiteboard-${version}.cindy`); fs.writeFileSync(cindy, 'x'); const pack = path.join(home, '下载 & 工具 (1)');
+  assert.equal(spawnSync(process.execPath, [path.join(ROOT, 'bridge/daily/package/build.cjs'), cindy, pack]).status, 0);
+  const fake = path.join(home, 'codex.cjs'); const log = path.join(home, 'log'); const entryFile = path.join(home, 'entry');
+  fs.writeFileSync(fake, `const fs=require('fs');const a=process.argv.slice(2).join(' ');fs.appendFileSync(${JSON.stringify(log)},a+'\\n');if(a.startsWith('mcp get'))console.log(fs.readFileSync(${JSON.stringify(entryFile)},'utf8'));if(process.env.FAIL&&a.startsWith(process.env.FAIL)){console.error('nope');process.exit(1)}`);
+  const codexHome = path.join(home, '.codex'); fs.mkdirSync(codexHome); fs.writeFileSync(path.join(codexHome, 'config.toml'), 'keep = 1\n');
+  const entry = (...args) => fs.writeFileSync(entryFile, JSON.stringify({ transport: { command: 'node', args } })); const old = ['C:\\old\\mcp.cjs', '--client', 'codex'];
+  const env = { USERPROFILE: home, SystemRoot: process.env.SystemRoot, ComSpec: process.env.ComSpec, PATH: path.dirname(process.execPath), CODEX_HOME: codexHome, WB_CODEX: fake };
+  const run = (file, args, FAIL = '') => { fs.rmSync(log, { force: true });
+    const res = spawnSync(process.env.ComSpec, ['/d', '/s', '/c', `""${path.join(pack, file)}" ${args}"`], { env: { ...env, FAIL }, input: '\r\n', encoding: 'utf8', windowsVerbatimArguments: true });
+    return { ...res, log: fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '' }; };
+  entry(...old); const failed = run('scripts/install.cmd', 'install --no-cindy --only codex', 'plugin add');
+  assert.equal(failed.status, 1, failed.stdout + failed.stderr); assert.match(failed.stdout, /Existing MCP entry retained/); assert.doesNotMatch(failed.log, /mcp remove/);
+  const clicked = run('Install.cmd', ''); assert.equal(clicked.status, 0, clicked.stdout + clicked.stderr); assert.match(clicked.stdout, /Codex: connected/); assert.match(clicked.log, /plugin add [^]*mcp remove/);
+  assert.equal(fs.readdirSync(codexHome).filter(name => name.endsWith('.whiteboard-bak')).length, 1);
+  for (const custom of [[...old, '--text-only'], ['D:\\mine\\mcp.cjs'], ['D:\\mine\\mcp.cjs', '--client', 'other']]) { entry(...custom); assert.doesNotMatch(run('scripts/install.cmd', 'install --no-cindy --only codex').log, /mcp remove/, custom.join(' ')); }
+  const stuck = run('scripts/install.cmd', 'uninstall', 'plugin remove'); assert.equal(stuck.status, 1); assert.match(stuck.stdout, /removal incomplete/);
+  assert.ok(fs.existsSync(path.join(home, '.cindy-whiteboard/codex')) && fs.existsSync(path.join(home, '.cindy-whiteboard/app')));
 });

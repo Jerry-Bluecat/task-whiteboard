@@ -25,14 +25,15 @@ function sha256Hex(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
 }
 
+const WIN_DIR = /^(?:[A-Za-z]:[\\/]|\\\\|\/\/)/;
 // Matches plugin/main.js boardKeyFor(workdir) exactly.
 function computeBoardKey(workdir) {
   if (typeof workdir !== 'string' || workdir.length === 0) {
     throw Object.assign(new Error('INVALID_WORKDIR'), { code: 'INVALID_WORKDIR' });
   }
   // Windows folders use the form Cindy stores (C:/folder), like the board itself
-  const win = /^(?:[A-Za-z]:[\\/]|\\\\)/.test(workdir);
-  const dir = win ? workdir.replace(/\\/g, '/').replace(/^[a-z]:/, head => head.toUpperCase()) : workdir;
+  const dir = !WIN_DIR.test(workdir) ? workdir : workdir.replace(/^\\\\\?\\(UNC\\)?/i, (_, unc) => (unc ? '\\\\' : ''))
+    .replace(/\\/g, '/').replace(/^[a-z]:/, head => head.toUpperCase());
   const normalized = dir.replace(/\/+$/, '') || '/';
   return sha256Hex(Buffer.from(normalized, 'utf8')).slice(0, 16);
 }
@@ -251,6 +252,14 @@ function verifyHandoff(manifest) {
   let computedBoardKey = null;
   if (typeof boardRoot === 'string' && boardRoot.length > 0) {
     computedBoardKey = computeBoardKey(boardRoot);
+    // Windows ignores case and the board keeps the spelling it saw first: the name on disk is accepted too
+    if (WIN_DIR.test(boardRoot) && manifest.expectedBoardKey !== computedBoardKey) {
+      try {
+        const onDisk = fs.realpathSync.native(boardRoot).replace(/\\/g, '/');
+        if (onDisk.toLowerCase() === boardRoot.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+          && computeBoardKey(onDisk) === manifest.expectedBoardKey) computedBoardKey = manifest.expectedBoardKey;
+      } catch { /* reported above as a missing folder */ }
+    }
   }
   if (manifest.expectedBoardKey === undefined || manifest.expectedBoardKey === null || manifest.expectedBoardKey === '') {
     errors.push({
