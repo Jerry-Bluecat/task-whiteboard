@@ -375,7 +375,7 @@ test('mcp.cjs: whiteboard_read plain-text output matches structuredContent acros
   assert.equal(runAccess('init').status, 0);
   const agyKey = fs.readFileSync(path.join(stateDir, 'agy.key'), 'utf8').trim();
   const project = slash(path.join(home, 'read-compat-proj'));
-  const unauthProj = path.join(home, 'unauth-proj');
+  const unauthProj = slash(path.join(home, 'unauth-proj'));
   fs.mkdirSync(project);
   fs.mkdirSync(unauthProj);
 
