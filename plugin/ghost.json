@@ -11,7 +11,7 @@
   "command": "任务白板",
   "agent": { "tasks": true, "targets": true },
   "version": "0.21.0",
-  "releaseNotes": "Windows support: view and open project files (including Chinese file names), let companions work on project boards, and connect Codex and Antigravity with the separate Windows package. Shortcut hints show Ctrl on Windows. Tested automatically on Windows, not yet tried in Cindy on a Windows PC. No changes to boards or permissions on Mac.",
+  "releaseNotes": "Windows support: view and open project files (including Chinese file names), let companions work on project boards, and connect Codex and Antigravity with the separate Windows package. Shortcut hints show Ctrl on Windows. Tested automatically on Windows, not yet tried in Cindy on a Windows PC. Existing boards and permissions stay. On any system, if a folder you allowed for Codex or Antigravity is later replaced by a link, allow the real folder again.",
   "minCindyVersion": "0.1.160",
   "entry": "main.js",
   "launch": "resident",
