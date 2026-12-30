@@ -1,0 +1,72 @@
+# Features
+
+## A sheet that reads left to right
+
+An agent normally draws one wide sheet:
+
+- **Top:** the conclusion, up to three key numbers and any decision waiting for someone.
+- **Middle:** one to four sections. Arrows appear when one section leads to the next.
+- **Bottom:** an optional full-width flowchart, timeline or set of steps.
+
+The plugin handles size, spacing and color. Blue marks the point to look at, amber a pending decision, green something finished and red a problem.
+
+## Blocks an agent can draw
+
+| Block | Holds |
+|---|---|
+| Summary | One conclusion, a second line and up to 3 numbers |
+| Decision | One question, 2–4 options, at most one recommendation |
+| Steps | 3–6 steps, each done, current, off track or not started |
+| Timeline | Up to 20 dated entries |
+| Mind map | 2–6 branches with up to 4 items each |
+| Table | 2–6 columns, up to 20 rows, one highlighted row or column |
+| Chart | Bar, paired bar, share, line, funnel or scatter; a source line is required |
+| Flowchart | 2–14 steps with branches and loops; steps that need your decision can be marked |
+| Image | A picture from the project, or an `https` address, with a description |
+
+Larger flowcharts can be drawn as separate shapes from [Mermaid](https://mermaid.js.org) flowchart text. Other Mermaid diagram types, such as sequence and Gantt, are not supported.
+
+## Tools for you
+
+- Notes, text, shapes, tables, arrows, freehand drawing and stickers
+- Images by button, drag and drop, or paste
+- Link cards and project file cards
+- Move, resize, group, lock, duplicate and undo
+- Find text on the board
+- Zoom to a section, a selection or the whole board
+- Light and dark display
+- PNG export of the whole board, from the zoom menu
+
+| Action | Keys |
+|---|---|
+| Undo | ⌘Z |
+| Duplicate | ⌘D |
+| Group / ungroup | ⌘G / ⇧⌘G |
+| Zoom in / out | ⌘+ / ⌘− |
+| Fit the board | ⇧1 |
+| Zoom to selection | ⇧2 |
+
+## Comments that turn into changes
+
+A comment belongs to a block or a spot on the board. It stays a note until you click **Send to agent**. The agent can then make the change, reply and attach what it checked. Only you mark a comment as resolved.
+
+## Project files
+
+A file card shows a preview of a file in the project. **View** reads the latest version from disk and shows the first 512 KB. Follow a relative Markdown link and use **Back** to return to your place. If the file is unavailable, the viewer identifies the saved snapshot. **Open original** uses the default Mac app. Scripts and programs are never run; Finder shows where they are.
+
+![Opening a Markdown file, following a link and returning to the launch plan](../assets/files.gif)
+
+## Working across agents
+
+- Codex and Antigravity can open the same project board as Cindy, one project at a time, after you allow it.
+- A project board can keep one progress area with the goal, stage, latest result, next step and open decision.
+- One conversation at a time owns a managed work item. Another can take it over only after you allow it on the board page.
+
+## Limits
+
+| Limit | Value |
+|---|---|
+| Elements on a board | 800 |
+| Agent-drawn blocks on a board | 40 |
+| Image size | 10 MB (PNG, JPEG, WebP or GIF) |
+| Tested system | macOS only |

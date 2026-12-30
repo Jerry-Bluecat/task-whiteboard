@@ -1,0 +1,47 @@
+{
+  "sheet": {
+    "zones": [
+      { "key": "time", "title": "Slowest steps" },
+      { "key": "change", "title": "What to change", "tone": "focus" }
+    ]
+  },
+  "modules": [
+    {
+      "key": "top", "kind": "hero", "kicker": "Support agent", "date": "Request path",
+      "title": "Run tool calls in parallel to save 380 ms",
+      "sub": "Every call still passes the policy check",
+      "stats": [
+        { "value": "2,400 ms", "label": "typical reply today" },
+        { "value": "2,020 ms", "label": "after the change", "mark": "focus" },
+        { "value": "2", "label": "safety checks kept" }
+      ],
+      "note": "Illustrative example. The system and its timings are made up."
+    },
+    {
+      "key": "latency", "kind": "chart", "zone": "time", "chart": "bar",
+      "title": "Tool calls take 900 of 2,400 ms", "unit": "ms",
+      "items": [
+        { "name": "Tool calls", "value": 900, "mark": "focus" },
+        { "name": "Write the answer", "value": 710 },
+        { "name": "Plan the next step", "value": 620 },
+        { "name": "Output check", "value": 110 },
+        { "name": "Sign-in and limits", "value": 60 }
+      ],
+      "source": "Illustrative data. Median time per step for one request with three tool calls."
+    },
+    {
+      "key": "changes", "kind": "table", "zone": "change", "title": "Start with parallel calls; the rest can wait",
+      "cols": ["Order", "Change", "Saves", "Risk"],
+      "rows": [
+        ["First", "Run independent lookups at the same time", "380 ms", "Low: read-only tools"],
+        ["Second", "Cache account details for one minute", "90 ms", "Medium: stale data"],
+        ["Later", "Use a smaller model for planning", "Not measured", "High: wrong tool picked"]
+      ],
+      "focus": "First"
+    },
+    {
+      "key": "path", "kind": "flow", "wide": true, "title": "One request passes two checks on its way",
+      "mermaid": "flowchart LR\nU([User asks]) --> G[Gateway: sign-in and limits]\nG --> O[Orchestrator plans]\nO --> D{Need a tool?}\nD -->|yes| P{{Policy check}}\nP -->|allowed| T[Tools run in a sandbox]\nT -->|results| O\nD -->|no| W[Model writes answer]\nW --> C{{Output check}}\nC --> R([Reply sent])\nM[(Session memory)] --> O"
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+# Changelog
+
+## 0.20.0
+
+### Added
+
+- English interface alongside Chinese, with a language switch.
+- Six example boards with editable JSON: product launch, system architecture, growth analytics, decision making, research and agent collaboration.
+- English documentation for installation, everyday use, agents, permissions and troubleshooting.
+- A macOS package with the Cindy plugin and the Codex and Antigravity connector.
+
+## 0.19.2
+
+- File cards preview the latest text, including files with Chinese names. The preview shows up to 512 KB.
+- Links between Markdown files work inside the viewer, with a way back.
+- **Open original** uses the default Mac app. Scripts and programs are only selected in Finder.
+
+## 0.19.0
+
+- Share blocks, a section or a whole board with another conversation, a companion or a new conversation in a project.
+
+## 0.18.0
+
+- Boards belong to a conversation, a project or a Cindy companion.
+- A companion can write to a project's board after you allow it.
+
+## 0.17.0
+
+- Each Cindy conversation starts with its own board and can switch to the project board.
+
+## 0.16.0
+
+- The full board works in Codex and Antigravity through a local connector.
+
+## 0.15.0
+
+- Agent drawings became one wide sheet with sections instead of a long column.
+
+## 0.14.0
+
+- Agents can draw summaries, decisions, tables, charts and other blocks without working out positions.

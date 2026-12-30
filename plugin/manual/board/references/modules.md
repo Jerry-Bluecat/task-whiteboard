@@ -1,0 +1,148 @@
+# Drawing with modules: one wide sheet, clear from afar and detailed up close
+
+Everything goes on **one wide sheet**: a one-sentence conclusion on top, 2–4 sections from left to right, and, if needed, a full-width flow along the bottom. The user first sees the whole sheet, then clicks a section to zoom in.
+
+**Do not draw a long page to scroll down.** A board should show at a glance what the parts are, what comes first and where to look now.
+
+You decide content, sections and order. The plugin sets position, size and color.
+
+## Four questions before you write
+
+1. What should the user know at the end? Put it in one sentence: that is the summary (`hero`) on top.
+2. **Why these sections?** Each answers one question, and reading left to right follows your argument, for example "What happened → Why → What to do".
+3. What proves each section? One module per piece of evidence, 1–4 per section.
+4. Does the user need to decide something? If so, add a `decide` module. If the decision belongs to one step of a flow, mark that step with the flowchart's `asks`.
+
+If the board has a `board_progress` area, it is placed to the left of the sheet and already holds the conclusion and pending decision. Update that area and do not add `hero` or `decide`.
+
+Leave out anything that answers none of these four questions. Keep it in a project document and link to it.
+
+## Sections
+
+`sheet` defines the sections. Each module names its section with `zone`:
+
+| Field | How to use it |
+|---|---|
+| `sheet.zones` | 1–4 of `{ key, title (14), tone? }`, in left-to-right order |
+| `sheet.zones[].tone` | Omit for normal. `focus` marks the section to look at most, such as "What to do"; at most one. `case` is for examples |
+| `sheet.arrows` | `true` when sections follow in time or cause. The plugin numbers them 1, 2, 3 and draws arrows. Omit for parallel sections |
+| A module's `zone` | A section `key`. Omit for `hero` and `decide`, which always go on top |
+| A module's `wide` | `true` places it across the full width at the bottom. Only for `flow`, `timeline` (up to 10 items) and `steps`. With `zone`, it takes that section's background |
+
+- A section title says what the section answers, short enough to read from afar: "Why it broke", not "Analysis".
+- Sections look best at similar heights. If one is much taller, move a module or split the section.
+- Common patterns: a review, "What happened → Why → What to do" plus examples; a proposal, "The problem → The change → The cost"; several parallel subjects, one section each without arrows.
+- If one process runs through everything, put it at the bottom with `wide: true` and mark the user's decisions with `asks`.
+- With 3 modules or fewer you may omit `sheet`; the plugin arranges columns. With more, use sections, or it looks like a pile of cards from afar.
+
+## Choosing a module
+
+| You want to show | Use | Not for |
+|---|---|---|
+| One conclusion and up to 3 key numbers | `hero` | A second one |
+| A decision someone must make, even if the reader is not the one deciding (say who is) | `decide` | Notices and reminders |
+| Progress or a procedure (3–6 steps) | `steps` | More than 6 steps; use a timeline |
+| A history in which each entry has a date | `timeline` | Lists with no order |
+| One question split into branches | `mindmap` | More than three levels or 4 items per branch; start another |
+| Options or items compared point by point | `table` | A single column; write short sentences |
+| A conclusion backed by numbers | `chart` | One or two numbers; put them in the summary |
+| A real screenshot or original picture | `image` | Decoration, or an image with no explanation |
+| A process with branches or loops | `flow` | A straight sequence; use steps |
+
+## Writing each module
+
+- **Titles state a conclusion, not a category.** Write "We restarted four times", not "Timeline". A number in the title must appear in the module.
+- One line per item. If it does not fit, split it or move it to a document.
+- Give numbers in full: how many, what unit, over what period, from where. Say next to the number whether it is a target, an estimate or a result (such as "Target: organizers get the list") so nobody takes it for a result. Mark anything unchecked as "not verified".
+- If you have no real content for a module, leave it out.
+
+## What to pass for each module
+
+One call takes 1–20 modules. A board holds up to 40:
+
+```json
+board_draw { "sheet": { "arrows": true, "zones": [ { "key": "what", "title": "What happened" }, { "key": "next", "title": "What to do", "tone": "focus" } ] },
+  "modules": [
+  { "key": "top", "kind": "hero", "kicker": "Venue search", "date": "Dec 22", "title": "Four restarts before we set the rules",
+    "sub": "The rework came from unclear rules", "stats": [ { "value": "1,329", "label": "venues found" }, { "value": "3", "label": "good enough to use", "mark": "focus" } ] },
+  { "key": "ask", "kind": "decide", "title": "What should we fix first next time?", "text": "There is only time for one of them.",
+    "options": [ { "name": "Write the rules", "text": "One day; prevents most rework", "recommend": true }, { "name": "Build the tool", "text": "Three days" } ] },
+  { "key": "how", "kind": "timeline", "zone": "what", "title": "The first four tries were thrown away",
+    "items": [ { "at": "Nov 2", "name": "First try", "text": "Searched by size only; too few were suitable", "tag": "Dropped", "mark": "bad" }, { "at": "Dec 1", "text": "Ran the full search with agreed rules", "tag": "Kept", "mark": "ok" } ] },
+  { "key": "plan", "kind": "table", "zone": "next", "title": "Rules first, then the tool", "cols": [ "Order", "What to fix", "Days" ], "rows": [ [ "First", "Rules", 1 ], [ "Second", "Tool", 3 ] ], "focus": "First" },
+  { "key": "way", "kind": "flow", "zone": "next", "wide": true, "title": "How every round should run", "asks": { "A": "what counts" },
+    "mermaid": "flowchart TD\nA[Write the rules] --> B[Try a small batch]\nB --> C{Enough good ones?}\nC -->|yes| D[Run the full search]\nC -->|no| A" } ] }
+// Later: change only the timeline, add a table after it, and move plan to what (key and zone alone just move it)
+board_draw { "modules": [ { "key": "how", "kind": "timeline", "title": "…", "items": [ … ] },
+                          { "key": "compare", "kind": "table", "after": "how", "title": "…", "cols": [ … ], "rows": [ … ] },
+                          { "key": "plan", "zone": "what" } ] }
+```
+
+Every module has `key`, `kind` and `title` (up to 48) and may have `zone`, `after` and `codeRef` (a code location such as `src/a.js:12`). All except `decide` accept `kicker` (small text above the title, 12; 24 for `hero`) and `note` (gray text at the bottom, 160). All except `hero` and `decide` accept `sub` (gray text under the title, 80). Numbers in parentheses are maximum character counts. Everything is plain single-line text; line breaks, `**` and links are not interpreted.
+
+| `kind` | Also pass |
+|---|---|
+| `hero` | `sub?` (48, second line), `date?` (24), `stats?` 1–3 of `{ value (14), label (24), mark?: "focus" }` |
+| `decide` | `text?` (160), `options?` 2–4 of `{ name (24), text? (60), recommend? }`, at most one recommended |
+| `steps` | `items` 3–6 of `{ name (12), text? (40), mark? }`; `ok` done, `focus` in progress, `bad` went wrong, omit for not started |
+| `timeline` | `items` 1–20 of `{ at (10), name? (16), text (80), tag? (10), mark? }` |
+| `mindmap` | `root` (20), `branches` 2–6 of `{ name (16), text? (30), items? 1–4 of { name (24), text? (50) } }` |
+| `table` | `cols` 2–6 column names (16), `rows` 1–20 rows with as many cells as columns; a cell is text (80), a number or `null`; `focus?` is the column name, or the first cell of the row, to highlight |
+| `image` | `src` (an `asset:` address from `board_import_image`, or an https image), `alt` (200, required); for https images also the original pixel `width` and `height` |
+| `flow` | `mermaid` (syntax in `draw.md`): 2–14 nodes, up to 20 lines, no `subgraph`. Runs top to bottom in a section, left to right with `wide: true`. `asks?`: `{ node name: "what to decide" (16) }` turns those steps amber and labels them as your user's decision. Split larger flows in two |
+| `chart` | `chart` (one type), `source` (120, required), `unit?` (8), plus the data below |
+
+| `chart` | Data (numbers without quotes or units) |
+|---|---|
+| `bar` | `items` 2–12 of `{ name (20), value, mark? }`; sorted from largest to smallest; `null` for a missing number |
+| `pair` | `series` two names (12), `items` 1–8 of `{ name (20), values: [first, second] }`; `null` for a missing number |
+| `share` | `items` 2–5 of `{ name (20), value, mark? }`; the plugin calculates percentages. Every part needs a number; if one is missing, use `bar` |
+| `line` | `labels` 3–24 (10), `series` 1–3 of `{ name (12), values }` (as many as `labels`), `points?` 1–2 of `{ at: one of the labels, text (24) }`; `null` breaks the line; each line needs at least two numbers |
+| `funnel` | `items` 2–6 of `{ name (20), value }`; no step may be larger than the one before. Every step needs a number; if one is missing, use `bar` |
+| `scatter` | `xLabel`, `yLabel` (20), `items` 3–60 of `{ x, y, name? (16), mark? }`; both `x` and `y` are required, so leave out incomplete points |
+
+The result has `ids` (key → element ID, used in comments), `order` (reading order), `sheet` (its size and the keys in each section), `moved` (how many modules shifted) and `warnings` (things to fix; fix them). `dryRun: true` checks and previews without writing. A mistake returns `INVALID_DRAW` with `field` naming the module and item (such as `modules[1].items[0].text`) and `expected`. Nothing from the call is written.
+
+## Color
+
+You do not choose colors. You mark items and the plugin colors them: `focus` for the main point or work in progress (blue), `bad` for something that went wrong or failed (red), `ok` for something achieved (green). Decisions are amber automatically. Do not use marks to tell categories apart; name the category in words. Mark no more than a third of the items in a module. Marking everything marks nothing.
+
+Steps are the exception. When they show progress, mark every step's state: `ok` for done, `focus` for in progress. An unmarked step looks not started. Leave all of them unmarked only when the steps describe a procedure, not progress.
+
+## Choosing a chart
+
+Say what the conclusion compares, then choose:
+
+| Comparing | Chart |
+|---|---|
+| Which is larger, or the ranking | Bar, largest first; highlight only the one you are talking about |
+| Two groups side by side (manual and automatic, before and after) | Paired bar |
+| Shares of a whole | Share; with more than 5 parts, merge the small ones |
+| Change over time | Line, with the turning point marked |
+| A number shrinking step by step | Funnel, showing how many remain and what share of the previous step; every step must count the same group |
+| Whether two things are related | Scatter; do not claim cause and effect in the title |
+
+Label only the numbers you discuss. Never write a missing number as 0: bar, paired bar and line take `null` (shown as "—" or a gap); share, funnel and scatter do not accept missing numbers. `source` is required and should give the origin, period and how it was counted.
+
+These rules are enough for everyday boards. For a formal chart for a client or executive, or when none of these types fits, make the chart with a dedicated tool and place it as an image.
+
+## Changing and adding
+
+- Give every module a stable name (`key`, such as `why-rework`; up to 40 letters, digits, underscores and hyphens; not an ID like `e12`, and not `__proto__`). To change a module, send all of its content and nothing else. Unchanged content is not written.
+- Add: use `zone` to put it last in a section, or `after` to put it after another module in the same section. Give one of them. The sheet rearranges itself.
+- Move only: `{ "key": "plan", "zone": "next" }` or `{ "key": "plan", "after": "how" }`, without the content.
+- Change sections: pass all sections in `sheet`; you can rename, reorder, add or remove them. If a removed section still holds modules, say where they go in the same call.
+- Delete: `remove: ["key"]`; the gap closes. It can be sent together with `modules`.
+- When the user drags a module, they change its order or section, and the plugin follows. If they drag it off the sheet, it stays there. You may change its content only; do not bring it back unless they ask. Locked modules cannot be changed and do not move. If the whole sheet is locked, ask the user to unlock it before any change that would resize it.
+- A board drawn earlier as a long column becomes a wide sheet the next time you draw with `modules`. Content and IDs stay. Define sections in the same call.
+- `board_write` cannot change a module's content or position, or replace it with another element. It can only lock it or delete it whole. A module locked by the user cannot be changed through any tool. If your change would move it, the whole call is refused and the reply names the module; ask the user to unlock it or change your approach.
+- When content is out of date, update it or reduce it to one line in a timeline. Do not draw a new version beside it.
+
+## Check your work
+
+1. **From afar:** do the conclusion and section titles alone, left to right, tell the story?
+2. **Up close:** do the module titles in each section prove that section's title?
+3. Is the sheet wide, with sections of similar height? If the reply warns that it is tall or uneven, move a module, add a section or shorten.
+4. Can the user immediately see what they must decide, on top or on a step in the flow?
+5. Would anything not be missed? Delete it.
+6. Read back `viewContext.issues` and fix what it lists. If the page is closed, nothing can be measured; tell the user you have not seen it rendered.

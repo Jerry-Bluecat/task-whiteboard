@@ -1,0 +1,61 @@
+{
+  "sheet": {
+    "arrows": true,
+    "zones": [
+      { "key": "compare", "title": "How they rate" },
+      { "key": "cost", "title": "What they cost" },
+      { "key": "exit", "title": "Keep a way out", "tone": "focus" }
+    ]
+  },
+  "modules": [
+    {
+      "key": "top", "kind": "hero", "kicker": "In-app search", "date": "Decision for Monday",
+      "title": "Buy search now, and plan the exit",
+      "sub": "It ships first and costs least over three years",
+      "stats": [
+        { "value": "3 weeks", "label": "to go live", "mark": "focus" },
+        { "value": "$240k", "label": "over three years" }
+      ],
+      "note": "Illustrative example. The options, prices and estimates are made up."
+    },
+    {
+      "key": "pick", "kind": "decide", "title": "Which route do we take for search?",
+      "text": "Nora signs off on Monday. Customers have asked for search since spring.",
+      "options": [
+        { "name": "Buy", "text": "Live in 3 weeks, $240k over three years", "recommend": true },
+        { "name": "Open source", "text": "Live in 9 weeks, $306k, we run the servers" },
+        { "name": "Build", "text": "Live in 20 weeks, $360k, full control" }
+      ]
+    },
+    {
+      "key": "table", "kind": "table", "zone": "compare", "title": "Buying wins on speed; building wins on control",
+      "cols": ["What matters", "Build", "Buy", "Open source"],
+      "rows": [
+        ["Time to launch", "20 weeks", "3 weeks", "9 weeks"],
+        ["Who fixes it at 2 a.m.", "Us", "The vendor", "Us"],
+        ["Control over ranking", "Full", "Settings only", "Full"],
+        ["Effort to switch later", "High", "Low with an adapter", "Medium"]
+      ],
+      "focus": "Buy"
+    },
+    {
+      "key": "total", "kind": "chart", "zone": "cost", "chart": "bar", "unit": "k USD",
+      "title": "Buying costs least over three years",
+      "items": [
+        { "name": "Buy", "value": 240, "mark": "focus" },
+        { "name": "Open source", "value": 306 },
+        { "name": "Build", "value": 360 }
+      ],
+      "source": "Illustrative estimates. Setup plus three years of running cost: 24 + 3 × 72; 90 + 3 × 72; 240 + 3 × 40."
+    },
+    {
+      "key": "guard", "kind": "mindmap", "zone": "exit", "title": "Three habits keep switching cheap",
+      "root": "Way out",
+      "branches": [
+        { "name": "Own the data", "items": [{ "name": "Keep our own index feed" }, { "name": "Export monthly" }] },
+        { "name": "Wrap the vendor", "items": [{ "name": "One adapter in our code" }, { "name": "No vendor names in UI" }] },
+        { "name": "Set limits", "items": [{ "name": "Review above $9k a month" }, { "name": "One-year contract" }] }
+      ]
+    }
+  ]
+}

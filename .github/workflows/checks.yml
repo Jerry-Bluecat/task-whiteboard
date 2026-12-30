@@ -1,0 +1,21 @@
+name: Local board tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Board and connector tests
+        run: |
+          node --test --test-concurrency=1 plugin/test/*.test.cjs
+          node --test --test-concurrency=1 bridge/daily/test/*.test.cjs
+      - name: Validate public files
+        run: node tools/check-release.cjs

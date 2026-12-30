@@ -1,0 +1,912 @@
+{
+  "schemaVersion": 3,
+  "id": "task-whiteboard",
+  "name": "Task Whiteboard",
+  "description": "Let your agent turn conclusions, progress, and flowcharts into a live whiteboard where you can rearrange blocks, leave comments, and guide revisions.",
+  "icon": "assets/icon.png",
+  "locales": { "zh-CN": "locales/zh-CN.json", "en": "locales/en.json" },
+  "readme": { "zh-CN": "listing/zh-CN.md", "en": "listing/en.md" },
+  "whenToUse": "Draw flowcharts, mind maps, timelines, tables, charts, blueprint boards, illustrations, and wireframes; update project progress on milestones, blockers, or sign-off; handle whiteboard-view-context, comments, votes, images, file cards, and code refs.",
+  "manual": { "items": [{ "dir": "manual/board", "name": "board", "description": "How to read and write Task Whiteboard: workflows, error handling, element formats, horizontal sheets, and checks." }] },
+  "command": "任务白板",
+  "agent": { "tasks": true, "targets": true },
+  "version": "0.20.0",
+  "releaseNotes": "Full English and Chinese bilingual interface: switch languages anytime with persistent preference, auto-detect host or browser language on first launch (defaulting to English for non-Chinese), and localized module labels, exports, sharing, and bridge pages.",
+  "minCindyVersion": "0.1.160",
+  "entry": "main.js",
+  "launch": "resident",
+  "sessionContext": true,
+  "library": true,
+  "node": {
+    "entry": "node/worker.cjs",
+    "protocol": "json-rpc-stdio",
+    "lifecycle": "resident"
+  },
+  "cindy": { "media": ["deposit"] },
+  "tools": [
+    {
+      "name": "board_open",
+      "description": "Open the current task's whiteboard and return which board it is (where is the display name, board is the scope), boardKey, seq, elementCount, open comment count, and progressHealth (status, recordId, daysSinceUpdate). On boards with resume enabled, also returns claimable items the user has granted this task permission to claim (bindingId, itemId, expectedRevision, expiresAt). Before writing for the first time, read both ghost_manual board and board/references/modules.md in full.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "board": { "type": "string", "enum": ["chat", "project"], "description": "Switch to and remember which board to use. chat: private to this conversation; project: shared project board (or a companion's own board), used for progress, blueprints, and takeover. Omit to keep the current board." },
+          "project": { "type": "string", "description": "For companions only: absolute path to another project folder to open its whiteboard. The user must click Allow once on the board page." },
+          "expectedSession": { "type": "string", "description": "Page-only; do not pass." }
+        }
+      }
+    },
+    {
+      "name": "board_read",
+      "description": "Read the current whiteboard. Read ghost_manual board before first use. Start handoff or continuation with op: handoff (read-only, does not advance cursor, default 16 KiB) to inspect progressHealth, actionable vs discussion comments, user changes, progressEvents, and claimable items. Use op: outline for a reading-order overview of sections, blocks, arrows, comments (including pendingAgent and action state), votes, codeRefs, and omittedLocations. Use list or get for full element data and versions before writing; use changes for incremental per-session deltas (sinceSeq/toSeq, truncation, resetRequired); use resume for cross-session checkpoint catch-up (requires itemId and bindingId; pass only pageToken on subsequent pages); use operation to inspect registered resume operations and pending items (requires bindingId and itemId). Every mode includes current viewContext and recent user changes.",
+      "approval": "auto",
+      "exposure": "startup",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "board": { "type": "string", "enum": ["chat", "project"], "description": "Page-only; do not pass." },
+          "project": { "type": "string", "description": "Page-only; do not pass." },
+          "op": { "type": "string", "enum": ["handoff", "outline", "list", "get", "changes", "resume", "operation"] },
+          "itemId": { "type": "string", "description": "Resume item ID (1-64 chars: letters, digits, ., _, -)." },
+          "bindingId": { "type": "string", "description": "Resume binding ID (same format)." },
+          "mode": { "type": "string", "enum": ["delta", "full"], "description": "Optional on first resume page; defaults to delta when a checkpoint exists, else full." },
+          "pageToken": { "type": "string", "description": "Resume next page: pass only op, itemId, bindingId, and nextPageToken." },
+          "resume": { "type": "object", "description": "Optional on handoff to include a resume summary.", "properties": { "itemId": { "type": "string" }, "bindingId": { "type": "string" } } },
+          "includeResolved": { "type": "boolean", "description": "Include resolved comments in outline (default false)." },
+          "collection": { "type": "string", "enum": ["elements", "board", "comments"] },
+          "doc_id": { "type": "string", "description": "Document ID for get alongside collection." },
+          "limit": { "type": "integer", "minimum": 1, "description": "Max items per page: 1000 for list, 500 for changes/resume." },
+          "cursor": { "type": "string", "description": "Continuation cursor from previous list or operation page." },
+          "operationId": { "type": "string", "description": "Single operation lookup ID for op: operation." },
+          "sinceSeq": { "type": "integer", "minimum": 0, "description": "Exclusive start seq for changes; omit to continue from this session's cursor." },
+          "toSeq": { "type": "integer", "minimum": 0, "description": "Optional inclusive upper seq bound for changes without rewinding cursor." },
+          "maxBytes": { "type": "integer", "minimum": 1, "description": "Byte budget (default/max: 4/8 MiB list/get/changes/resume; 64/256 KiB outline; 16/64 KiB handoff)." },
+          "peek": { "type": "boolean", "description": "Page-only: when true on list, read without advancing the session changes cursor." }
+        },
+        "required": ["op"]
+      }
+    },
+    {
+      "name": "board_write",
+      "description": "Write elements to the whiteboard. Before writing for the first time, read both ghost_manual board and board/references/modules.md. Prefer board_draw modules for summaries, decisions, steps, timelines, mind maps, tables, charts, images, and flowcharts; use board_write for fine edits, link cards, illustrations, and wireframes (see references/elements.md). Read versions first via board_read; use set for new items (doc_id eN above max), update with changed fields + if_version, delete with if_version. Up to 50 writes per atomic batch. Pass more: true on intermediate batches so the plugin manages the agent-working frame, and omit more on the final batch. Use board_comment_reply to reply to comments. Syncs docs/board.md (or docs/board.whiteboard.md if protected) when the local project directory is writable.",
+      "approval": "auto",
+      "exposure": "startup",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "writes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "op": { "type": "string", "enum": ["set", "update", "delete"] },
+                "collection": { "type": "string", "enum": ["elements", "board"] },
+                "doc_id": { "type": "string" },
+                "data": { "type": "object", "description": "Full document for set, changed fields only for update, omit for delete." },
+                "if_version": { "type": "integer", "description": "Omit when creating; required current version for update or delete." }
+              },
+              "required": ["op", "collection", "doc_id"]
+            }
+          },
+          "more": { "type": "boolean", "description": "Pass true when more batches follow; omit on the final batch." },
+          "area": { "type": "object", "description": "Optional with more: true: working frame bounds {x,y,w,h}; defaults to written elements." }
+        },
+        "required": ["writes"]
+      }
+    },
+    {
+      "name": "board_comment_reply",
+      "description": "Read ghost_manual board and references/collab.md before first use. Post a reply in a comment thread explaining what you changed or asking a follow-up question; never resolves the thread for the user. Max 500 characters.",
+      "approval": "auto",
+      "exposure": "startup",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "thread_id": { "type": "string", "description": "Existing comment thread ID, e.g. c3." },
+          "text": { "type": "string", "maxLength": 500 }
+        },
+        "required": ["thread_id", "text"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "board_draw",
+      "description": "Draw structured content onto the whiteboard without computing coordinates. Prefer modules (hero, decide, steps, timeline, mindmap, table, chart, image, flow): supply content and target zone, and the plugin lays out a horizontal sheet with the conclusion on top, zones left to right, and optional wide flows across the bottom. Re-send the same key to update, use zone/after to move, and remove to delete with automatic reflow. Read ghost_manual board and board/references/modules.md in full before first use. For large diagrams or links to existing elements, pass mermaid or blocks + arrows (see references/draw.md). Syncs docs/board.md and returns element IDs and warnings. Set dryRun: true to validate and preview layout without writing.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "modules": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "description": "Modules to create or update (ordered top-to-bottom within each zone). Mutually exclusive with mermaid and blocks. See references/modules.md for per-kind fields. Pass only key + zone/after to move without editing.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "description": "Stable board-wide unique key; reuse to update. Must not look like an element ID (eN)."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "hero",
+                    "decide",
+                    "steps",
+                    "timeline",
+                    "mindmap",
+                    "table",
+                    "chart",
+                    "image",
+                    "flow"
+                  ]
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 48,
+                  "description": "Write a conclusion, not a generic category label."
+                },
+                "after": {
+                  "type": "string",
+                  "description": "Place immediately after this module key in the same zone. Provide either zone or after; omit both to keep existing position."
+                },
+                "zone": {
+                  "type": "string",
+                  "description": "Target zone key from sheet.zones. Omit for hero and decide (fixed at top)."
+                },
+                "wide": {
+                  "type": "boolean",
+                  "description": "true: span the full width at the bottom (supported for flow, timeline up to 10 items, and steps)."
+                },
+                "codeRef": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "sheet": {
+            "type": "object",
+            "description": "Horizontal sheet zone layout: 1-4 zones left to right, each answering one question. Provide on first draw, or pass the full list when changing zones.",
+            "properties": {
+              "zones": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 4,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": { "type": "string", "description": "Zone key referenced by module.zone." },
+                    "title": { "type": "string", "maxLength": 14, "description": "Short question or heading visible when zoomed out." },
+                    "tone": { "type": "string", "enum": ["plain", "focus", "case"], "description": "focus for the primary action/takeaway zone (max 1), case for examples; defaults to plain." }
+                  },
+                  "required": ["key", "title"]
+                }
+              },
+              "arrows": { "type": "boolean", "description": "true to number zones (1, 2, 3) and draw arrows when zones follow a sequence or causal flow." }
+            },
+            "required": ["zones"]
+          },
+          "remove": {
+            "type": "array",
+            "maxItems": 40,
+            "items": {
+              "type": "string"
+            },
+            "description": "Module keys to remove; can be passed alone or together with modules."
+          },
+          "mermaid": { "type": "string", "maxLength": 16000, "description": "Mermaid flowchart or graph diagram. Mutually exclusive with modules and blocks." },
+          "blocks": {
+            "type": "array", "minItems": 1, "maxItems": 60, "description": "Blocks to draw. Mutually exclusive with modules and mermaid.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": { "type": "string", "description": "Batch-local key referenced by arrows; must not look like eN." },
+                "text": { "type": "string", "maxLength": 500 },
+                "kind": { "type": "string", "enum": ["rect", "rounded", "ellipse", "diamond", "pill", "hexagon", "parallelogram", "database", "queue", "document", "cloud", "person"], "description": "Defaults to rounded." },
+                "color": { "type": "string", "description": "yellow, peach, pink, green, blue, purple, white, or #rrggbb; defaults to white." },
+                "size": { "type": "string", "enum": ["small", "body", "large"], "description": "Defaults to body." },
+                "w": { "type": "number", "exclusiveMinimum": 0, "description": "Optional explicit width (with h); omit to auto-size from text." },
+                "h": { "type": "number", "exclusiveMinimum": 0 },
+                "codeRef": { "type": "string", "description": "Code location, e.g. src/a.js:12 or src/a.js:12-30." }
+              },
+              "required": ["key", "text"]
+            }
+          },
+          "arrows": {
+            "type": "array", "maxItems": 90,
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": { "type": "string", "description": "Batch block key or existing element ID." },
+                "to": { "type": "string", "description": "Batch block key or existing element ID." },
+                "label": { "type": "string", "maxLength": 40 },
+                "dash": { "type": "boolean" },
+                "head": { "type": "string", "enum": ["end", "both", "none"], "description": "Arrowhead mode; defaults to end." },
+                "codeRef": { "type": "string" }
+              },
+              "required": ["from", "to"]
+            }
+          },
+          "layout": { "type": "string", "enum": ["flow", "row", "column", "grid"], "description": "Layout for blocks: flow (default with arrows), row (default without arrows), column, or grid." },
+          "direction": { "type": "string", "enum": ["TD", "TB", "LR", "BT", "RL"], "description": "Flow direction (default TD); overrides Mermaid header direction when set." },
+          "place": { "type": "string", "enum": ["auto", "near", "inside", "at"], "description": "auto (default): near current viewport or below board; near: next to target; inside: inside target container; at: explicit x, y." },
+          "target": { "type": "string", "description": "Target element ID when place is near or inside." },
+          "x": { "type": "number" },
+          "y": { "type": "number" },
+          "title": { "type": "string", "maxLength": 24, "description": "Optional outer container title wrapping the drawn diagram." },
+          "codeRefs": { "type": "object", "additionalProperties": { "type": "string" }, "description": "For mermaid: map of node/subgraph ID to 'path:line'." },
+          "dryRun": { "type": "boolean", "description": "When true, validate and return planned layout without writing." }
+        }
+      }
+    },
+    {
+      "name": "board_export",
+      "description": "Export the whiteboard to a writable local project directory: writes <dir>/elements/<id>.json (default dir: work/whiteboard), removes stale eN.json files, and syncs docs/board.md (or docs/board.whiteboard.md if protected). Returns the blueprint check command. See references/files.md before first use.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "dir": { "type": "string", "description": "Project-relative export directory (default: work/whiteboard)." }
+        }
+      }
+    },
+    {
+      "name": "board_watch",
+      "description": "Page-only: long-poll board changes after sinceSeq (default and max 25000 ms). Reload the full board when reset is returned.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "board": { "type": "string", "enum": ["chat", "project"], "description": "Page-only; do not pass." },
+          "project": { "type": "string", "description": "Page-only; do not pass." },
+          "expectedSession": { "type": "string" },
+          "sinceSeq": { "type": "integer", "minimum": 0 },
+          "waitMs": { "type": "integer", "minimum": 0 }
+        },
+        "required": ["expectedSession", "sinceSeq"]
+      }
+    },
+    {
+      "name": "board_page_commit",
+      "description": "Page-only: atomically commit up to 200 user edits; update and delete must include if_version.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "board": { "type": "string", "enum": ["chat", "project"], "description": "Page-only; do not pass." },
+          "project": { "type": "string", "description": "Page-only; do not pass." },
+          "expectedSession": { "type": "string" },
+          "writes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "op": { "type": "string", "enum": ["set", "update", "delete"] },
+                "collection": { "type": "string", "enum": ["elements", "board"] },
+                "doc_id": { "type": "string" },
+                "data": { "type": "object" },
+                "if_version": { "type": "integer" }
+              },
+              "required": ["op", "collection", "doc_id"]
+            }
+          }
+        },
+        "required": ["expectedSession", "writes"]
+      }
+    },
+    {
+      "name": "board_sync_view",
+      "description": "Page-only: report current selection, viewport, open comment pin, active drags, and layout issues.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "board": { "type": "string", "enum": ["chat", "project"], "description": "Page-only; do not pass." },
+          "project": { "type": "string", "description": "Page-only; do not pass." },
+          "expectedSession": { "type": "string" },
+          "viewContext": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "selected": { "type": "array", "items": { "type": "string" } },
+              "selection": { "type": "array", "maxItems": 5, "items": { "type": "string" } },
+              "viewport": {
+                "type": "object",
+                "properties": {
+                  "x": { "type": "number" },
+                  "y": { "type": "number" },
+                  "w": { "type": "number" },
+                  "h": { "type": "number" }
+                },
+                "required": ["x", "y", "w", "h"]
+              },
+              "editing": { "type": ["string", "null"] },
+              "edits": { "type": "integer", "minimum": 0 },
+              "pin": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "thread": { "type": "string" },
+                  "on": { "type": ["string", "null"] }
+                },
+                "required": ["thread", "on"]
+              },
+              "moving": { "type": "array", "maxItems": 20, "items": { "type": "string" } },
+              "issues": {
+                "type": "array",
+                "maxItems": 5,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": { "type": "string", "enum": ["overflow", "arrow-cross", "colors", "long-text"] },
+                    "ids": { "type": "array", "maxItems": 5, "items": { "type": "string" } },
+                    "detail": { "type": "string", "maxLength": 80 }
+                  },
+                  "required": ["kind", "ids", "detail"]
+                }
+              },
+              "issuesMore": { "type": "integer", "minimum": 0 },
+              "dirty": { "type": "boolean", "enum": [true] },
+              "imageLoad": { "type": "object", "properties": { "ok": { "type": "integer", "minimum": 0 }, "fallback": { "type": "integer", "minimum": 0 }, "failed": { "type": "integer", "minimum": 0 } }, "required": ["ok", "fallback", "failed"], "additionalProperties": false },
+              "shot": { "type": "object", "properties": { "w": { "type": "integer", "minimum": 0 }, "h": { "type": "integer", "minimum": 0 }, "blank": { "type": "boolean" } }, "required": ["w", "h", "blank"], "additionalProperties": false }
+            },
+            "required": ["selected", "selection", "viewport", "editing", "edits"]
+          }
+        },
+        "required": ["expectedSession", "viewContext"]
+      }
+    },
+    {
+      "name": "board_page_comment",
+      "description": "Page-only: create, reply, edit, react, resolve, reopen, delete, mark sent, or mark seen on a comment thread.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "board": { "type": "string", "enum": ["chat", "project"], "description": "Page-only; do not pass." },
+          "project": { "type": "string", "description": "Page-only; do not pass." },
+          "expectedSession": { "type": "string" },
+          "action": { "type": "string", "enum": ["create", "reply", "edit", "react", "resolve", "reopen", "delete", "sent", "seen"] },
+          "thread_id": { "type": "string" },
+          "reply_id": { "type": "string" },
+          "on": { "type": ["string", "boolean", "null"] },
+          "at": {
+            "type": "object",
+            "properties": { "x": { "type": "number" }, "y": { "type": "number" } },
+            "required": ["x", "y"]
+          },
+          "text": { "type": "string", "maxLength": 2000 },
+          "expect": { "type": "string" },
+          "sentAt": { "type": "integer", "minimum": 0 },
+          "emoji": { "type": "string" }
+        },
+        "required": ["expectedSession", "action"]
+      }
+    },
+    {
+      "name": "board_page_revert",
+      "description": "Page-only: revert an agent edit batch by fromSeq/toSeq atomically.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "board": { "type": "string", "enum": ["chat", "project"], "description": "Page-only; do not pass." },
+          "project": { "type": "string", "description": "Page-only; do not pass." },
+          "expectedSession": { "type": "string" },
+          "fromSeq": { "type": "integer", "minimum": 1 },
+          "toSeq": { "type": "integer", "minimum": 1 }
+        },
+        "required": ["expectedSession", "fromSeq", "toSeq"]
+      }
+    },
+    {
+      "name": "board_page_asset",
+      "description": "Page-only: upload, chunk-upload, resolve, or read whiteboard assets, deposit/copy PNG shots, or save full-board PNG exports (export_begin -> export_chunk -> export_save/export_abort).",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "board": { "type": "string", "enum": ["chat", "project"], "description": "Page-only; do not pass." },
+          "project": { "type": "string", "description": "Page-only; do not pass." },
+          "expectedSession": { "type": "string" },
+          "action": { "type": "string", "enum": ["put", "begin", "chunk", "commit", "abort", "resolve", "read_data", "deposit_shot", "copy_png", "export_begin", "export_chunk", "export_save", "export_abort"] },
+          "data": { "type": "string", "description": "Raw base64 bytes for put, chunk, export_chunk (max 512 KiB decoded), deposit_shot, copy_png." },
+          "totalBytes": { "type": "integer", "minimum": 1, "description": "Decoded total byte length for begin or export_begin (max 32 MiB for export)." },
+          "uploadId": { "type": "string", "description": "Upload ID returned by begin or export_begin." },
+          "seq": { "type": "integer", "minimum": 0, "description": "0-based chunk sequence index." },
+          "refs": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 64, "description": "asset: references to resolve." },
+          "src": { "type": "string", "description": "Single asset: reference for read_data." }
+        },
+        "required": ["expectedSession", "action"]
+      }
+    },
+    {
+      "name": "board_page_workdir_file",
+      "description": "Page-only: list one directory level, read a project file preview or full text, or open it with the default app.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "board": { "type": "string", "enum": ["chat", "project"], "description": "Page-only; do not pass." },
+          "project": { "type": "string", "description": "Page-only; do not pass." },
+          "expectedSession": { "type": "string" },
+          "action": { "type": "string", "enum": ["list", "preview", "text", "open"] },
+          "path": { "type": "string", "description": "Project-relative path; omit for root in list, required otherwise." }
+        },
+        "required": ["expectedSession", "action"]
+      }
+    },
+    {
+      "name": "board_read_image",
+      "description": "Read ghost_manual board and references/files.md before first use. Inspect the original image for 1-2 image elements, custom image stickers, or image file cards, returning dimensions, alt text, and crop info.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "doc_ids": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 2 }
+        },
+        "required": ["doc_ids"]
+      }
+    },
+    {
+      "name": "board_import_image",
+      "description": "Import a PNG, JPEG, WebP, or GIF from the local project directory into the asset library, returning src and dimensions for use in board_draw image modules. See references/files.md before first use.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string", "description": "Project-relative image file path." }
+        },
+        "required": ["path"]
+      }
+    },
+    {
+      "name": "board_file_card",
+      "description": "Generate a preview from a local project file and place a file card at the specified coordinates. See references/files.md before first use.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string", "description": "Project-relative file path." },
+          "x": { "type": "number" },
+          "y": { "type": "number" },
+          "w": { "type": "number", "exclusiveMinimum": 0 },
+          "h": { "type": "number", "exclusiveMinimum": 0 },
+          "title": { "type": "string", "maxLength": 120 }
+        },
+        "required": ["path", "x", "y"]
+      }
+    },
+    {
+      "name": "board_revert",
+      "description": "Revert an entire batch written by this agent instance by fromSeq/toSeq; refuses user, other-agent, or unattributed batches. Syncs docs/board.md when writable. See ghost_manual board before first use.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "fromSeq": { "type": "integer", "minimum": 1 },
+          "toSeq": { "type": "integer", "minimum": 1 }
+        },
+        "required": ["fromSeq", "toSeq"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "board_comment_action",
+      "description": "Run the action workflow on an unresolved comment sent to the agent (toAgent: true): inspect status, claim, execute atomic board writes with request_id, block, or verify with evidence (never resolves for the user). See references/collab.md before first use.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": { "type": "string", "enum": ["status", "claim", "execute", "block", "verify"] },
+          "thread_id": { "type": "string", "description": "Comment thread ID, e.g. c3." },
+          "message_id": { "type": "string", "description": "Optional target message ID (cN or rK); defaults to latest delivered user message." },
+          "msg_rev": { "type": "string", "description": "Message revision; changes on edit/resend so stale receipts are rejected." },
+          "expected_element_version": { "type": "integer", "minimum": 1, "description": "Expected version of the target element; rejects if modified externally." },
+          "request_id": { "type": "string", "description": "Idempotency key (required for execute)." },
+          "writes": {
+            "type": "array",
+            "description": "Optional atomic board writes for execute (same format as board_write).",
+            "items": {
+              "type": "object",
+              "properties": {
+                "op": { "type": "string", "enum": ["set", "update", "delete"] },
+                "collection": { "type": "string", "enum": ["elements", "board"] },
+                "doc_id": { "type": "string" },
+                "data": { "type": "object" },
+                "if_version": { "type": "integer" }
+              },
+              "required": ["op", "collection", "doc_id"]
+            }
+          },
+          "note": { "type": "string", "maxLength": 300, "description": "Status or blocker note." },
+          "evidence": { "type": "string", "maxLength": 500, "description": "Verification or execution evidence (required for verify)." }
+        },
+        "required": ["action", "thread_id"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "board_progress",
+      "description": "Create or update the single managed project progress zone on an authorized project whiteboard (auto-laid-out, idempotent, supports dryRun, board_revert, and docs/board.md sync). Call on plan sign-off, stage changes, blockers, or acceptance updates. Supports full-zone updates, event-based item updates (event), baseline acceptance after manual edits (acceptCurrent: true with dryRun previewToken + explicit user approval), and snapshot-only retry (syncOnly: true). See references/progress.md before first use.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "boardKey": { "type": "string", "description": "Current boardKey matching the open session board." },
+          "expectedSeq": { "type": "integer", "minimum": 0, "description": "Current seq read from the board; rejects on mismatch." },
+          "project": { "type": "string", "maxLength": 10, "description": "Short project name (single line, max 10 chars)." },
+          "goal": { "type": "string", "maxLength": 32, "description": "Project goal (single line, max 32 chars)." },
+          "specVersion": { "type": "string", "maxLength": 16, "description": "Spec version (max 16 chars), e.g. r4.0." },
+          "stage": { "type": "string", "enum": ["听懂", "问清", "看样", "定稿", "搭骨架", "分批做", "总验收", "收尾", "understand", "clarify", "preview", "plan", "scaffold", "build", "verify", "finish"], "description": "Current stage (English aliases understand, clarify, preview, plan, scaffold, build, verify, finish or legacy Chinese tokens)." },
+          "conclusion": { "type": "string", "maxLength": 20, "description": "One-line current conclusion (max 20 chars; do not claim verified or passed without evidence)." },
+          "nextStep": { "type": "string", "maxLength": 32, "description": "Next step (single line, max 32 chars)." },
+          "owner": { "type": "string", "maxLength": 20, "description": "Owner (single line, max 20 chars)." },
+          "pending": { "type": "string", "maxLength": 32, "description": "Pending user decision (single line, max 32 chars; use none if none)." },
+          "verifiedVersion": { "type": "string", "maxLength": 20, "description": "Last verified version (max 20 chars; use unverified if unverified)." },
+          "verifiedScope": { "type": "string", "maxLength": 32, "description": "Verified scope (max 32 chars; use unverified if unverified)." },
+          "evidence": { "type": "string", "maxLength": 40, "description": "Trusted evidence reference (max 40 chars; use unverified if unverified)." },
+          "dryRun": { "type": "boolean", "description": "When true, preview plan or diff without writing." },
+          "event": {
+            "type": "object",
+            "description": "Work-item event update path (pass only boardKey, expectedSeq, project, event, optional dryRun).",
+            "properties": {
+              "requestId": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,64}$", "description": "Stable idempotency request ID." },
+              "itemId": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,40}$", "description": "Stable item ID reused across updates for the same item." },
+              "recordId": { "type": "string", "description": "Bound progress record element ID from handoff." },
+              "recordVersion": { "type": "integer", "minimum": 1, "description": "Current record element version from handoff." },
+              "kind": { "type": "string", "enum": ["delivered", "blocked", "unblocked", "passed", "failed", "review"] },
+              "title": { "type": "string", "maxLength": 10, "description": "Short item title (max 10 chars)." },
+              "nextStep": { "type": "string", "maxLength": 32 },
+              "owner": { "type": "string", "maxLength": 20 },
+              "source": { "type": "string", "maxLength": 40, "description": "Authorized receipt or source ID (no placeholders)." },
+              "checkedAt": { "type": "string", "description": "ISO UTC timestamp, e.g. 2026-12-13T08:30:00Z." },
+              "version": { "type": "string", "maxLength": 20, "description": "Applicable version (required for passed/failed)." },
+              "scope": { "type": "string", "maxLength": 32, "description": "Verification scope (required for passed/failed)." },
+              "stage": { "type": "string", "enum": ["听懂", "问清", "看样", "定稿", "搭骨架", "分批做", "总验收", "收尾", "understand", "clarify", "preview", "plan", "scaffold", "build", "verify", "finish"], "description": "Optional stage change; omit to keep current stage." }
+            },
+            "required": ["requestId", "itemId", "recordId", "recordVersion", "kind", "title", "nextStep", "owner", "source", "checkedAt"],
+            "additionalProperties": false
+          },
+          "syncOnly": { "type": "boolean", "description": "true: retry docs/board.md snapshot sync only without modifying the board." },
+          "adoptRecordId": { "type": "string", "description": "Explicitly adopt an existing progress record element ID (required with acceptCurrent)." },
+          "acceptCurrent": { "type": "boolean", "description": "true: accept current manual edits as the new baseline after dryRun preview and user consent." },
+          "previewToken": { "type": "string", "pattern": "^pv1-[a-f0-9]{64}$", "description": "Token returned by acceptCurrent dryRun preview." },
+          "adoptTargets": {
+            "type": "object",
+            "description": "Optional explicit target element mapping when adopting a legacy progress zone.",
+            "properties": {
+              "containerId": { "type": "string" },
+              "titleId": { "type": "string" },
+              "conclusionId": { "type": "string" },
+              "recordId": { "type": "string" },
+              "decisionId": { "type": "string" },
+              "goalId": { "type": "string" },
+              "stationIds": {
+                "type": "array",
+                "items": { "type": "string" },
+                "minItems": 8,
+                "maxItems": 8
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": ["boardKey", "expectedSeq"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "board_checkpoint",
+      "description": "Cross-task resume and takeover for managed progress records. Authorization must come from the user clicking Takeover on this task's whiteboard page (one-time 10-minute grant; chat approval does not count). Read claimable from board_open or board_read op: handoff for bindingId, itemId, and expectedRevision. After reading all board_read op: resume delta pages, call confirm with the final completionToken. Managed writes use prepare -> execute (or reconcile/sync; file: evidence paths can be verified automatically). See references/resume.md before first use.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "enable",
+              "claim",
+              "confirm",
+              "status",
+              "prepare",
+              "execute",
+              "reconcile",
+              "sync"
+            ]
+          },
+          "boardKey": {
+            "type": "string",
+            "description": "boardKey returned by board_open."
+          },
+          "itemId": {
+            "type": "string",
+            "description": "Resume item ID (1-40 chars: letters, digits, ., _, -)."
+          },
+          "bindingId": {
+            "type": "string",
+            "description": "Binding ID returned by enable (b1-...); required for all actions except enable."
+          },
+          "recordId": {
+            "type": "string",
+            "description": "For enable: progress record element ID (progressHealth.recordId)."
+          },
+          "expectedSeq": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "For enable: current board seq."
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Idempotency request ID for enable, claim, and confirm."
+          },
+          "generation": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Current owner generation for confirm and operation actions."
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Current management revision (from claimable or Takeover panel)."
+          },
+          "expectedCheckpointVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "For confirm: current checkpoint version."
+          },
+          "completionToken": {
+            "type": "string",
+            "description": "For confirm: completion token from the final resume delta page."
+          },
+          "pending": {
+            "type": "array",
+            "description": "Optional known pending references to retain on confirm.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "threadId": {
+                  "type": "string"
+                },
+                "messageId": {
+                  "type": "string"
+                },
+                "msgRev": {
+                  "type": "string"
+                },
+                "targetVersion": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "operationId": {
+            "type": "string",
+            "description": "Operation ID for prepare/execute/reconcile/sync (must equal event.requestId for progress)."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "progress",
+              "comment",
+              "external"
+            ],
+            "description": "For prepare: operation kind."
+          },
+          "payload": {
+            "type": "object",
+            "description": "Operation payload for prepare/execute (progress, comment, or external)."
+          },
+          "expectedOperationVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Current operation version for execute/reconcile/sync."
+          }
+        },
+        "required": [
+          "action",
+          "boardKey",
+          "itemId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "board_page_project",
+      "description": "Page-only: allow, deny, or revoke a companion's access to write another project's whiteboard.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": { "type": "string", "enum": ["allow", "deny", "revoke"] },
+          "project": { "type": "string" },
+          "expectedSession": { "type": "string" }
+        },
+        "required": ["action", "project", "expectedSession"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "board_page_resume",
+      "description": "Page-only: list resume items on this board, create a 10-minute one-time takeover grant, or revoke an unused grant.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "board": { "type": "string", "enum": ["chat", "project"], "description": "Page-only; do not pass." },
+          "project": { "type": "string", "description": "Page-only; do not pass." },
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "grant",
+              "revoke"
+            ]
+          },
+          "expectedSession": {
+            "type": "string"
+          },
+          "bindingId": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "expectedGeneration": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "recordId": {
+            "type": "string"
+          },
+          "expectedSeq": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "action",
+          "expectedSession"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "board_page_share",
+      "description": "Page-only: export snapshot text for selected elements, list available share targets, or send a whiteboard snapshot.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "project"
+            ],
+            "description": "Page-only; do not pass."
+          },
+          "project": {
+            "type": "string",
+            "description": "Page-only; do not pass."
+          },
+          "expectedSession": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "text",
+              "targets",
+              "send"
+            ]
+          },
+          "doc_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 5000
+          },
+          "label": {
+            "type": "string"
+          },
+          "lang": {
+            "type": "string",
+            "enum": [
+              "en",
+              "zh"
+            ],
+            "description": "Optional UI language for generated share text and message wrapper."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "task",
+              "bot",
+              "project"
+            ]
+          },
+          "target": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "task",
+                  "bot",
+                  "project"
+                ]
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "additionalProperties": false
+          },
+          "requestKey": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "data": {
+            "type": "string",
+            "description": "PNG bytes as base64."
+          }
+        },
+        "required": [
+          "action",
+          "expectedSession"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "mcpApps": {
+    "ui": {
+      "resources": [{ "uri": "ui://task-whiteboard/board", "file": "ui/board.html" }],
+      "tools": {
+        "board_open": { "resourceUri": "ui://task-whiteboard/board", "visibility": ["model", "app"] },
+        "board_read": { "visibility": ["model", "app"] },
+        "board_watch": { "visibility": ["app"] },
+        "board_page_commit": { "visibility": ["app"] },
+        "board_sync_view": { "visibility": ["app"] },
+        "board_page_comment": { "visibility": ["app"] },
+        "board_page_revert": { "visibility": ["app"] },
+        "board_page_asset": { "visibility": ["app"] },
+        "board_page_workdir_file": { "visibility": ["app"] },
+        "board_page_resume": { "visibility": ["app"] },
+        "board_page_project": { "visibility": ["app"] },
+        "board_page_share": { "visibility": ["app"] }
+      }
+    },
+    "host": {
+      "views": [{ "id": "board", "title": "Task Whiteboard", "resourceUri": "ui://task-whiteboard/board", "scope": "task" }],
+      "contributions": [
+        { "id": "open-board", "title": "Task Whiteboard", "position": "composer.toolbar", "view": "board" },
+        { "id": "board-menu", "title": "Task Whiteboard", "position": "session.menu", "view": "board" }
+      ]
+    }
+  }
+}

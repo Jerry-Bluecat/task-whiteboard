@@ -1,0 +1,1659 @@
+{
+ "note": "Synthetic board for element and layout compatibility tests.",
+ "docs": [
+  {
+   "collection": "elements",
+   "doc_id": "e3000",
+   "version": 1,
+   "data": {
+    "type": "text",
+    "x": 51000,
+    "y": -13380,
+    "text": "M1 测试板",
+    "size": "title"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3001",
+   "version": 1,
+   "data": {
+    "type": "text",
+    "x": 51000,
+    "y": -13310,
+    "wrap": 900,
+    "text": "Sample shapes, tables, links, arrows, sections and text styles."
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3002",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 51000,
+    "y": -13260,
+    "w": 220,
+    "h": 130,
+    "color": "green",
+    "size": "body",
+    "text": "直角\nrect",
+    "stroke": "ink"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3003",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rounded",
+    "x": 51260,
+    "y": -13260,
+    "w": 220,
+    "h": 130,
+    "color": "blue",
+    "size": "body",
+    "text": "圆角\nrounded"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3004",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "ellipse",
+    "x": 51520,
+    "y": -13260,
+    "w": 220,
+    "h": 130,
+    "color": "yellow",
+    "size": "body",
+    "text": "椭圆\nellipse"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3005",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "diamond",
+    "x": 51780,
+    "y": -13260,
+    "w": 220,
+    "h": 130,
+    "color": "peach",
+    "size": "body",
+    "text": "菱形\ndiamond"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3006",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "pill",
+    "x": 51000,
+    "y": -13090,
+    "w": 220,
+    "h": 130,
+    "color": "pink",
+    "size": "body",
+    "text": "胶囊\npill",
+    "hollow": true,
+    "stroke": "blue"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3007",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "hexagon",
+    "x": 51260,
+    "y": -13090,
+    "w": 220,
+    "h": 130,
+    "color": "purple",
+    "size": "body",
+    "text": "六边形\nhexagon"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3008",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "parallelogram",
+    "x": 51520,
+    "y": -13090,
+    "w": 220,
+    "h": 130,
+    "color": "white",
+    "size": "body",
+    "text": "平行四边形\nparallelogram"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3009",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "database",
+    "x": 51780,
+    "y": -13090,
+    "w": 220,
+    "h": 130,
+    "color": "green",
+    "size": "body",
+    "text": "数据库\ndatabase"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3010",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "queue",
+    "x": 51000,
+    "y": -12920,
+    "w": 220,
+    "h": 130,
+    "color": "blue",
+    "size": "body",
+    "text": "队列\nqueue"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3011",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "document",
+    "x": 51260,
+    "y": -12920,
+    "w": 220,
+    "h": 130,
+    "color": "#dbeafe",
+    "size": "body",
+    "text": "文档\ndocument"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3012",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "cloud",
+    "x": 51520,
+    "y": -12920,
+    "w": 220,
+    "h": 130,
+    "color": "yellow",
+    "size": "body",
+    "text": "云\ncloud"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3013",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "person",
+    "x": 51780,
+    "y": -12920,
+    "w": 220,
+    "h": 130,
+    "color": "peach",
+    "size": "body",
+    "text": "人形\nperson"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3014",
+   "version": 1,
+   "data": {
+    "type": "table",
+    "x": 51000,
+    "y": -12700,
+    "size": "body",
+    "cols": {
+     "c1": {
+      "at": 1,
+      "w": 160
+     },
+     "c2": {
+      "at": 2,
+      "w": 120
+     },
+     "c3": {
+      "at": 3,
+      "w": 120
+     },
+     "c4": {
+      "at": 4,
+      "w": 140
+     }
+    },
+    "rows": {
+     "r1": {
+      "at": 1,
+      "c1": "方案",
+      "c2": "状态",
+      "c3": "得分",
+      "c4": "备注"
+     },
+     "r2": {
+      "at": 2,
+      "c1": "A 贴身",
+      "c2": "已定",
+      "c3": "92",
+      "c4": "桌面"
+     },
+     "r3": {
+      "at": 3,
+      "c1": "B 抽屉",
+      "c2": "已定",
+      "c3": "78",
+      "c4": "窄页签"
+     },
+     "r4": {
+      "at": 4,
+      "c1": "C 对话",
+      "c2": "去掉",
+      "c3": "41",
+      "c4": "—"
+     },
+     "r5": {
+      "at": 5,
+      "c1": "合计",
+      "c2": "",
+      "c3": "211",
+      "c4": "**三选二**"
+     }
+    },
+    "fills": {
+     "r2": {
+      "c2": "green"
+     },
+     "r4": {
+      "c4": "#fde68a"
+     }
+    },
+    "heat": {
+     "cols": {
+      "c3": "blue"
+     }
+    }
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3015",
+   "version": 1,
+   "data": {
+    "type": "link",
+    "x": 51620,
+    "y": -12700,
+    "href": "https://example.com/m1-spec",
+    "title": "M1 规格",
+    "kind": "doc"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3016",
+   "version": 1,
+   "data": {
+    "type": "link",
+    "x": 51620,
+    "y": -12620,
+    "href": "https://example.com/board",
+    "title": "Claude 白板样例",
+    "kind": "whiteboard"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3017",
+   "version": 1,
+   "data": {
+    "type": "link",
+    "x": 51620,
+    "y": -12540,
+    "href": "cindy://session/00000000-0000-4000-8000-000000000001",
+    "title": "任务白板小样 · A7",
+    "kind": "task"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3018",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rounded",
+    "x": 51000,
+    "y": -12360,
+    "w": 200,
+    "h": 90,
+    "color": "white",
+    "stroke": "ink",
+    "text": "节点 1"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3019",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rounded",
+    "x": 51340,
+    "y": -12360,
+    "w": 200,
+    "h": 90,
+    "color": "white",
+    "stroke": "ink",
+    "text": "节点 2"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3020",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rounded",
+    "x": 51680,
+    "y": -12360,
+    "w": 200,
+    "h": 90,
+    "color": "white",
+    "stroke": "ink",
+    "text": "节点 3"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3021",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rounded",
+    "x": 51000,
+    "y": -12120,
+    "w": 200,
+    "h": 90,
+    "color": "white",
+    "stroke": "ink",
+    "text": "节点 4"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3022",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rounded",
+    "x": 51340,
+    "y": -12120,
+    "w": 200,
+    "h": 90,
+    "color": "white",
+    "stroke": "ink",
+    "text": "节点 5"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3023",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rounded",
+    "x": 51680,
+    "y": -12120,
+    "w": 200,
+    "h": 90,
+    "color": "white",
+    "stroke": "ink",
+    "text": "节点 6"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3024",
+   "version": 1,
+   "data": {
+    "type": "arrow",
+    "from": "e3018",
+    "to": "e3019",
+    "fromSide": "right",
+    "toSide": "left",
+    "label": "直角（默认）"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3025",
+   "version": 1,
+   "data": {
+    "type": "arrow",
+    "from": "e3019",
+    "to": "e3020",
+    "bow": 0,
+    "label": "直线"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3026",
+   "version": 1,
+   "data": {
+    "type": "arrow",
+    "from": "e3018",
+    "to": "e3022",
+    "bow": -0.22,
+    "label": "曲线"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3027",
+   "version": 1,
+   "data": {
+    "type": "arrow",
+    "from": "e3021",
+    "to": "e3022",
+    "heads": [
+     "circle",
+     "arrow"
+    ]
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3028",
+   "version": 1,
+   "data": {
+    "type": "arrow",
+    "from": "e3022",
+    "to": "e3023",
+    "head": "both"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3029",
+   "version": 1,
+   "data": {
+    "type": "arrow",
+    "from": "e3020",
+    "to": "e3023",
+    "head": "none",
+    "fromSide": "bottom",
+    "toSide": "top"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3030",
+   "version": 1,
+   "data": {
+    "type": "arrow",
+    "from": "e3021",
+    "to": "e3018",
+    "dash": true,
+    "label": "要试",
+    "fromSide": "top",
+    "toSide": "bottom"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3031",
+   "version": 1,
+   "data": {
+    "type": "arrow",
+    "from": "e3023",
+    "to": [
+     52150,
+     -11840
+    ],
+    "label": "空着的一端"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3032",
+   "version": 1,
+   "data": {
+    "type": "arrow",
+    "from": "e3018",
+    "to": "e3023",
+    "bends": [
+     "v",
+     65,
+     -160,
+     -75
+    ]
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3033",
+   "version": 1,
+   "data": {
+    "type": "arrow",
+    "from": "e3019",
+    "to": "e3022",
+    "color": "terracotta",
+    "label": "写入",
+    "fromSide": "bottom",
+    "toSide": "top"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3034",
+   "version": 1,
+   "data": {
+    "type": "container",
+    "x": 52300,
+    "y": -13260,
+    "w": 700,
+    "h": 520,
+    "text": "分区 A · 5 块",
+    "color": "blue"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3035",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rounded",
+    "x": 52324,
+    "y": -13236,
+    "w": 190,
+    "h": 90,
+    "color": "yellow",
+    "text": "A1"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3036",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rounded",
+    "x": 52544,
+    "y": -13236,
+    "w": 190,
+    "h": 90,
+    "color": "yellow",
+    "text": "A2"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3037",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rounded",
+    "x": 52764,
+    "y": -13236,
+    "w": 190,
+    "h": 90,
+    "color": "yellow",
+    "text": "A3"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3038",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rounded",
+    "x": 52324,
+    "y": -12996,
+    "w": 190,
+    "h": 90,
+    "color": "yellow",
+    "text": "A4"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3039",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rounded",
+    "x": 52544,
+    "y": -12996,
+    "w": 190,
+    "h": 90,
+    "color": "yellow",
+    "text": "A5"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3040",
+   "version": 1,
+   "data": {
+    "type": "container",
+    "x": 52300,
+    "y": -12640,
+    "w": 1248,
+    "h": 408,
+    "text": "分区 B · 60 块（验超过 50 条拆批）",
+    "color": "white"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3041",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52324,
+    "y": -12616,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B1"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3042",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52444,
+    "y": -12616,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B2"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3043",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52564,
+    "y": -12616,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B3"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3044",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52684,
+    "y": -12616,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B4"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3045",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52804,
+    "y": -12616,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B5"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3046",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52924,
+    "y": -12616,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B6"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3047",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53044,
+    "y": -12616,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B7"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3048",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53164,
+    "y": -12616,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B8"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3049",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53284,
+    "y": -12616,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B9"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3050",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53404,
+    "y": -12616,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B10"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3051",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52324,
+    "y": -12556,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B11"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3052",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52444,
+    "y": -12556,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B12"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3053",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52564,
+    "y": -12556,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B13"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3054",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52684,
+    "y": -12556,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B14"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3055",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52804,
+    "y": -12556,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B15"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3056",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52924,
+    "y": -12556,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B16"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3057",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53044,
+    "y": -12556,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B17"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3058",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53164,
+    "y": -12556,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B18"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3059",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53284,
+    "y": -12556,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B19"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3060",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53404,
+    "y": -12556,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B20"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3061",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52324,
+    "y": -12496,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B21"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3062",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52444,
+    "y": -12496,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B22"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3063",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52564,
+    "y": -12496,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B23"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3064",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52684,
+    "y": -12496,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B24"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3065",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52804,
+    "y": -12496,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B25"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3066",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52924,
+    "y": -12496,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B26"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3067",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53044,
+    "y": -12496,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B27"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3068",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53164,
+    "y": -12496,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B28"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3069",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53284,
+    "y": -12496,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B29"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3070",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53404,
+    "y": -12496,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B30"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3071",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52324,
+    "y": -12436,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B31"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3072",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52444,
+    "y": -12436,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B32"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3073",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52564,
+    "y": -12436,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B33"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3074",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52684,
+    "y": -12436,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B34"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3075",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52804,
+    "y": -12436,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B35"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3076",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52924,
+    "y": -12436,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B36"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3077",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53044,
+    "y": -12436,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B37"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3078",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53164,
+    "y": -12436,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B38"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3079",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53284,
+    "y": -12436,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B39"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3080",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53404,
+    "y": -12436,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B40"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3081",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52324,
+    "y": -12376,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B41"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3082",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52444,
+    "y": -12376,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B42"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3083",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52564,
+    "y": -12376,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B43"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3084",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52684,
+    "y": -12376,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B44"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3085",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52804,
+    "y": -12376,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B45"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3086",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52924,
+    "y": -12376,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B46"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3087",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53044,
+    "y": -12376,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B47"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3088",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53164,
+    "y": -12376,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B48"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3089",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53284,
+    "y": -12376,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B49"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3090",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53404,
+    "y": -12376,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B50"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3091",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52324,
+    "y": -12316,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B51"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3092",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52444,
+    "y": -12316,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B52"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3093",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52564,
+    "y": -12316,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B53"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3094",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52684,
+    "y": -12316,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B54"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3095",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52804,
+    "y": -12316,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B55"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3096",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 52924,
+    "y": -12316,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B56"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3097",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53044,
+    "y": -12316,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B57"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3098",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53164,
+    "y": -12316,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B58"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3099",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53284,
+    "y": -12316,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B59"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3100",
+   "version": 1,
+   "data": {
+    "type": "shape",
+    "kind": "rect",
+    "x": 53404,
+    "y": -12316,
+    "w": 100,
+    "h": 40,
+    "color": "green",
+    "size": "small",
+    "text": "B60"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3101",
+   "version": 1,
+   "data": {
+    "type": "text",
+    "x": 51000,
+    "y": -11740,
+    "wrap": 420,
+    "text": "**粗体** *斜体* ***粗斜*** ~~删除线~~ <u>下划线</u> `代码` [链接](https://example.com)\n- 一级列表\n  - 二级列表\n1. 编号一\n2. 编号二"
+   }
+  },
+  {
+   "collection": "elements",
+   "doc_id": "e3102",
+   "version": 1,
+   "data": {
+    "type": "text",
+    "x": 51520,
+    "y": -11740,
+    "wrap": 300,
+    "size": "heading",
+    "text": "旧写法 heading（20px 加粗，只显示）"
+   }
+  }
+ ]
+}

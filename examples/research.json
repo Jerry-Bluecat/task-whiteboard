@@ -1,0 +1,77 @@
+{
+  "sheet": {
+    "arrows": true,
+    "zones": [
+      { "key": "map", "title": "The landscape" },
+      { "key": "pain", "title": "Where it hurts" },
+      { "key": "gap", "title": "Where to go", "tone": "focus" }
+    ]
+  },
+  "modules": [
+    {
+      "key": "top", "kind": "hero", "kicker": "AI agent tools", "date": "24 interviews",
+      "title": "Build for testing agents, not making them",
+      "sub": "Agents ship, but few teams know if they work",
+      "stats": [
+        { "value": "10 of 24", "label": "name testing as top pain", "mark": "focus" },
+        { "value": "5", "label": "tool layers reviewed" }
+      ],
+      "note": "Illustrative example. The interviews, counts and scores are made up; no real vendor is rated."
+    },
+    {
+      "key": "layers", "kind": "mindmap", "zone": "map", "title": "Five layers make up a working agent",
+      "root": "Agent stack",
+      "branches": [
+        { "name": "Models", "items": [{ "name": "Hosted" }, { "name": "Self-run" }] },
+        { "name": "Orchestration", "items": [{ "name": "Planning loops" }, { "name": "Handoffs" }] },
+        { "name": "Tools and access", "items": [{ "name": "Connectors" }, { "name": "Permissions" }] },
+        { "name": "Memory", "items": [{ "name": "Session notes" }, { "name": "Shared knowledge" }] },
+        { "name": "Testing", "items": [{ "name": "Replay past runs" }, { "name": "Score results" }] }
+      ]
+    },
+    {
+      "key": "blockers", "kind": "chart", "zone": "pain", "chart": "bar",
+      "title": "Testing blocks more teams than cost does",
+      "items": [
+        { "name": "Testing", "value": 10, "mark": "focus" },
+        { "name": "Permissions", "value": 6 },
+        { "name": "Running cost", "value": 4 },
+        { "name": "Memory", "value": 3 },
+        { "name": "Model quality", "value": 1 }
+      ],
+      "source": "Illustrative data. 24 teams, one answer each: what stops you shipping more agents?"
+    },
+    {
+      "key": "why", "kind": "table", "zone": "pain", "title": "Most teams still check agents by hand",
+      "cols": ["How they check", "Teams", "What goes wrong"],
+      "rows": [
+        ["Read a few transcripts", 13, "Rare failures slip through"],
+        ["Run a fixed test set", 7, "Tests go stale as tools change"],
+        ["Wait for complaints", 4, "Users find the problem first"]
+      ],
+      "note": "Illustrative data. Same 24 teams, one answer each."
+    },
+    {
+      "key": "opening", "kind": "chart", "zone": "gap", "chart": "scatter",
+      "title": "Testing: high need, few good options",
+      "sub": "Grey dots, left to right: permissions, memory, running cost, model quality.",
+      "xLabel": "Good options today", "yLabel": "Teams that need it",
+      "items": [
+        { "x": 2, "y": 10, "name": "Testing", "mark": "focus" },
+        { "x": 4, "y": 6, "name": "Permissions" },
+        { "x": 6, "y": 4, "name": "Running cost" },
+        { "x": 5, "y": 3, "name": "Memory" },
+        { "x": 9, "y": 1, "name": "Model quality" }
+      ],
+      "source": "Illustrative data. Need = teams naming it first; options = our score from 0 to 10."
+    },
+    {
+      "key": "next", "kind": "steps", "zone": "gap", "title": "Check the idea with five teams before building",
+      "items": [
+        { "name": "Sketch", "text": "A replay report on one page" },
+        { "name": "Show", "text": "Five of the ten teams" },
+        { "name": "Decide", "text": "Go if three would use it weekly" }
+      ]
+    }
+  ]
+}

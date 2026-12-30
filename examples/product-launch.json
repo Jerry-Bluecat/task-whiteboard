@@ -1,0 +1,62 @@
+{
+  "sheet": {
+    "arrows": true,
+    "zones": [
+      { "key": "ready", "title": "Where we stand" },
+      { "key": "left", "title": "What's left", "tone": "focus" }
+    ]
+  },
+  "modules": [
+    {
+      "key": "top", "kind": "hero", "kicker": "Harbor Notes 2.0", "date": "Wednesday, 6 p.m.",
+      "title": "Launch Thursday if sync holds overnight",
+      "sub": "Everything else is ready to go",
+      "stats": [
+        { "value": "3 of 4", "label": "launch checks passed" },
+        { "value": "0.8", "label": "sync errors per 1,000", "mark": "focus" },
+        { "value": "10%", "label": "of users on day one" }
+      ],
+      "note": "Illustrative example. The product, names and numbers are made up."
+    },
+    {
+      "key": "go", "kind": "decide", "title": "Launch Thursday, or wait a week?",
+      "text": "Maya decides at 8:30 Thursday, once the overnight run is in.",
+      "options": [
+        { "name": "Launch Thursday", "text": "Start with 10% of users; roll back in 5 minutes", "recommend": true },
+        { "name": "Wait a week", "text": "Safer for sync, but misses the newsletter" }
+      ]
+    },
+    {
+      "key": "checks", "kind": "table", "zone": "ready", "title": "Three checks passed, one is still running",
+      "cols": ["Check", "Result", "Bar to pass", "Owner"],
+      "rows": [
+        ["Crash-free sessions", "99.7%", "99.5% or more", "Leo"],
+        ["Median start time", "1.4 s", "Under 2 s", "Priya"],
+        ["Help pages", "12 of 12 live", "All live", "Sam"],
+        ["Overnight sync run", "Hour 4 of 12", "Under 1 per 1,000", "Priya"]
+      ],
+      "focus": "Overnight sync run"
+    },
+    {
+      "key": "sync", "kind": "chart", "zone": "left", "chart": "line",
+      "title": "Sync errors fell from 9.4 to 0.8 in five betas",
+      "labels": ["Beta 1", "Beta 2", "Beta 3", "Beta 4", "Beta 5"],
+      "series": [
+        { "name": "Errors", "values": [9.4, 7.1, 6.8, 2.3, 0.8] },
+        { "name": "Limit", "values": [1, 1, 1, 1, 1] }
+      ],
+      "points": [{ "at": "Beta 4", "text": "Retry fix lands" }],
+      "source": "Illustrative data. Errors per 1,000 syncs, by beta build."
+    },
+    {
+      "key": "plan", "kind": "steps", "wide": true, "title": "Five steps from tonight to everyone",
+      "items": [
+        { "name": "Freeze", "text": "Release build locked Wed noon", "mark": "ok" },
+        { "name": "Overnight", "text": "12-hour sync run on 200 devices", "mark": "focus" },
+        { "name": "Decide", "text": "Thu 8:30, Maya makes the call" },
+        { "name": "10% live", "text": "Thu 9:00, watch errors for a day" },
+        { "name": "Everyone", "text": "Fri 9:00, if errors stay under 1" }
+      ]
+    }
+  ]
+}

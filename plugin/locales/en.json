@@ -1,0 +1,5 @@
+{
+  "name": "Task Whiteboard",
+  "description": "Let your agent turn conclusions, progress, and flowcharts into a live whiteboard where you can rearrange blocks, leave comments, and guide revisions.",
+  "whenToUse": "Draw flowcharts, mind maps, timelines, tables, charts, blueprint boards, illustrations, and wireframes; update project progress on milestones, blockers, or sign-off; handle whiteboard-view-context, comments, votes, images, file cards, and code refs."
+}

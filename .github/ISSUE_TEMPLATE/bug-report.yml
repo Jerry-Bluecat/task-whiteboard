@@ -1,0 +1,39 @@
+name: Bug report
+description: Report a reproducible issue with the board, installer or connectors.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: "For sensitive reports, see SECURITY.md. Remove private project paths, account names, credentials, chat transcripts and board content before posting."
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Include your OS, host version, Task Whiteboard version and display language.
+    validations:
+      required: true
+  - type: dropdown
+    id: client
+    attributes:
+      label: Where did it happen?
+      options: [Cindy, Codex, Antigravity, Installer, Other]
+    validations:
+      required: true
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Board type
+      options: [Chat, Project, Companion, Unknown, Not applicable]
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: Start with a blank board and fictional data where possible.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect, and what happened instead?
+    validations:
+      required: true

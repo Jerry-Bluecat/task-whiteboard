@@ -1,0 +1,68 @@
+{
+  "sheet": {
+    "arrows": true,
+    "zones": [
+      { "key": "what", "title": "What happened" },
+      { "key": "why", "title": "Why it matters" },
+      { "key": "next", "title": "What to test", "tone": "focus" }
+    ]
+  },
+  "modules": [
+    {
+      "key": "top", "kind": "hero", "kicker": "Q3 growth review", "date": "Jul–Sep sign-ups",
+      "title": "Fix team invites next, not sign-up",
+      "sub": "Seven in ten new workspaces never invite anyone",
+      "stats": [
+        { "value": "12,000", "label": "sign-ups in the quarter" },
+        { "value": "30%", "label": "of workspaces invite", "mark": "focus" },
+        { "value": "36%", "label": "target for next quarter" }
+      ],
+      "note": "Illustrative example. The company and all numbers are made up."
+    },
+    {
+      "key": "funnel", "kind": "chart", "zone": "what", "chart": "funnel",
+      "title": "The biggest drop is at the first invite",
+      "items": [
+        { "name": "Signed up", "value": 12000 },
+        { "name": "Made a workspace", "value": 7800 },
+        { "name": "Invited a teammate", "value": 2340 },
+        { "name": "Active in week 4", "value": 1638 }
+      ],
+      "source": "Illustrative data. Same group of sign-ups followed for four weeks after joining."
+    },
+    {
+      "key": "retention", "kind": "chart", "zone": "why", "chart": "bar", "unit": "%",
+      "title": "Workspaces that invite stay 3.5 times as often",
+      "items": [
+        { "name": "Invited someone", "value": 70, "mark": "focus" },
+        { "name": "Stayed solo", "value": 20 }
+      ],
+      "source": "Illustrative data. Active in week 4: 1,638 of 2,340 that invited; 1,092 of 5,460 that did not.",
+      "note": "This is a link, not proof of cause. The test will tell us."
+    },
+    {
+      "key": "size", "kind": "table", "zone": "why", "title": "Reaching 36% means 468 more teams a quarter",
+      "cols": ["Invite rate", "Workspaces", "That invite"],
+      "rows": [["30% today", 7800, 2340], ["36% target", 7800, 2808]],
+      "focus": "36% target"
+    },
+    {
+      "key": "tests", "kind": "table", "zone": "next", "title": "Test the invite prompt first",
+      "cols": ["Order", "What changes", "Keep it if"],
+      "rows": [
+        ["1", "Ask for a teammate after the first saved page", "Invite rate reaches 36%"],
+        ["2", "Let people share a page before inviting", "Shared pages double"],
+        ["3", "Send a reminder on day three", "Unsubscribes stay under 1%"]
+      ],
+      "focus": "1"
+    },
+    {
+      "key": "run", "kind": "steps", "zone": "next", "title": "Four weeks from build to decision",
+      "items": [
+        { "name": "Build", "text": "Week 1" },
+        { "name": "Run", "text": "Weeks 2–3, half of new users" },
+        { "name": "Decide", "text": "Week 4, keep it or drop it" }
+      ]
+    }
+  ]
+}

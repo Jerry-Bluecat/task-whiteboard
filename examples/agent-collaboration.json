@@ -1,0 +1,55 @@
+{
+  "sheet": {
+    "arrows": true,
+    "zones": [
+      { "key": "done", "title": "What's done" },
+      { "key": "next", "title": "Who does what", "tone": "focus" }
+    ]
+  },
+  "modules": [
+    {
+      "key": "top", "kind": "hero", "kicker": "Invoice export", "date": "Handoff, Tue 16:00",
+      "title": "Codex can start the retry fix now",
+      "sub": "The plan is set; the failing test is attached",
+      "stats": [
+        { "value": "2 of 4", "label": "work items finished" },
+        { "value": "1", "label": "ready to pick up", "mark": "focus" },
+        { "value": "1", "label": "waiting for you" }
+      ],
+      "note": "Illustrative example. The project, results and file names are made up."
+    },
+    {
+      "key": "ask", "kind": "decide", "title": "Who may download exported invoices?",
+      "text": "The access work can't start without this. The retry fix can.",
+      "options": [
+        { "name": "Admins only", "text": "Matches how billing pages work today", "recommend": true },
+        { "name": "Whole team", "text": "Fewer requests, wider access to prices" }
+      ]
+    },
+    {
+      "key": "log", "kind": "timeline", "zone": "done", "title": "Three agents, one record of what changed",
+      "items": [
+        { "at": "Mon 10:00", "name": "Cindy agent", "text": "Wrote the plan and four work items", "tag": "Done", "mark": "ok" },
+        { "at": "Mon 15:20", "name": "Codex", "text": "CSV export works; 18 of 18 tests pass", "tag": "Done", "mark": "ok" },
+        { "at": "Tue 11:40", "name": "Antigravity", "text": "Large exports stop at 5,000 rows; test added" },
+        { "at": "Tue 16:00", "name": "Cindy agent", "text": "Handed the retry fix to Codex" }
+      ]
+    },
+    {
+      "key": "items", "kind": "table", "zone": "next", "title": "One item is ready and one is waiting for you",
+      "cols": ["Work item", "Who", "State", "Proof or blocker"],
+      "rows": [
+        ["Plan", "Cindy agent", "Done", "docs/plan.md"],
+        ["CSV export", "Codex", "Done", "18 of 18 tests pass"],
+        ["Retry fix", "Codex", "Ready", "tests/large-export fails at row 5,000"],
+        ["Access rules", "Antigravity", "Waiting", "Your decision on who can download"]
+      ],
+      "focus": "Retry fix"
+    },
+    {
+      "key": "loop", "kind": "flow", "wide": true, "title": "Each handoff leaves proof for the next agent",
+      "asks": { "H": "who can download" },
+      "mermaid": "flowchart LR\nA([Read the board]) --> B[Claim one item]\nB --> C{Clear to start?}\nC -->|no| H[Ask on the board]\nH -->|answered| B\nC -->|yes| D[Do the work]\nD --> E[Attach the proof]\nE --> F{Checks pass?}\nF -->|no| D\nF -->|yes| G([Hand off])"
+    }
+  ]
+}
