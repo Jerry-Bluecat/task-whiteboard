@@ -39,7 +39,7 @@ test('中文名文件交给后台进程时，用的是同一种项目写法', as
   const { call, asked } = env(t);
   await call(P.replaceAll('/', '\\'), 'board_page_workdir_file', { expectedSession: 's1', action: 'text', path: 'docs/计划.md' });
   await call(P.replaceAll('/', '\\'), 'board_page_workdir_file', { expectedSession: 's1', action: 'open', path: 'docs/计划.md' });
-  assert.deepEqual(asked.map(([method, params]) => [method, params.op, params.project]), [['wb/file', 'read', P], ['wb/file', 'open', P]]);
+  assert.deepEqual(asked.filter(([method]) => method === 'wb/file').map(([method, params]) => [method, params.op, params.project]), [['wb/file', 'read', P], ['wb/file', 'open', P]]);
 });
 const key = dir => createHash('sha256').update(dir).digest('hex').slice(0, 16);
 const note = text => ({ ...project, writes: [{ op: 'set', collection: 'elements', doc_id: 'e1', data: { type: 'text', x: 0, y: 0, text } }] });
@@ -54,19 +54,54 @@ test('只差大小写是同一个项目：同一块板，外部端也一样；�
   const again = createBoardBackend(host, { taskBoards: true });
   assert.equal((await again.externalOp({ client: 'codex', project: low, access: 'ro', op: 'status', args: {}, deadlineAt: Date.now() + 9000 })).boardKey, first.boardKey);
 });
-test('0.20 时两种写法各写过东西：升级后两块都在；只写过一块的，另一种写法也接到那块', async t => {
-  const { call, host } = env(t); const Q = 'C:/Work/Docs'; const low = 'C:/work/docs'; const other = 'C:/WORK/docs';
-  // 照 0.20 的样子：两块板都有内容，还没有写法登记
-  const put = async (dir, text) => { const old = createBoardBackend(host, {}); const callId = randomUUID(); host.activeCalls.add(callId); const { board, ...args } = note(text);
-    const done = await old.handle({ tool: 'board_write', callId, args: { ...args, session_context: { session_id: 'old', workdir: dir, workdir_is_local: true, workdir_is_read_only: false } } }); assert.equal(done.ok, true, JSON.stringify(done));
-    assert.equal((await host.library({ op: 'db.exec', dbPath: 'task-boards.sqlite', sql: 'DELETE FROM project_dir' })).ok, true); };
-  await put(Q, 'x');
-  assert.equal((await call(low, 'board_open', project)).boardKey, key(low), '还没见过另一种写法');
-  assert.equal((await call(Q, 'board_open', project, 's2')).boardKey, key(Q));
-  assert.equal((await call(low, 'board_open', project)).boardKey, key(Q), '空的那块并到有内容的那块');
-  assert.equal((await call(other, 'board_open', project, 's3')).boardKey, key(Q));
-  const two = ['C:/Two/Boards', 'C:/two/boards']; for (const dir of two) await put(dir, dir);
-  for (const dir of [...two, ...two]) assert.equal((await call(dir, 'board_open', project, 's4')).boardKey, key(dir), '各有内容，都留着');
+// 照 0.20 的样子造老板：编号写死成旧算法的结果，内容用别的文件夹写好再搬过去，不经过新的认写法
+const LEGACY = { 'c:/Work/Docs': 'e0b7fdd7e7a29755', 'C:/Work/Docs': '10d64965340a85a0', 'c:/work/docs': '044d3565e2d853c1' };
+async function legacy(host, dir, text, chat) {
+  const folder = '/seed-' + randomUUID(); const to = chat ? key(JSON.stringify(['chat', dir, chat])) : LEGACY[dir] ?? key(dir);
+  const moved = Object.create(host, { library: { value: request => host.library(JSON.parse(JSON.stringify(request).replaceAll(key(folder), to))) } });
+  const callId = randomUUID(); host.activeCalls.add(callId);
+  const { board, ...args } = note(text);
+  const done = await createBoardBackend(moved, {}).handle({ tool: 'board_write', callId, args: { ...args, session_context: { session_id: 'old', workdir: folder, workdir_is_local: false, workdir_is_read_only: false } } });
+  assert.equal(done.ok, true, JSON.stringify(done)); return to;
+}
+const textOf = async (call, dir, session) => JSON.stringify(await call(dir, 'board_read', { ...project, op: 'list' }, session));
+test('0.20 的老板都找得回：小写盘符、只差大小写、磁盘上才是原来的写法', async t => {
+  for (const [old, ...opens] of [['c:/Work/Docs', 'c:/Work/Docs', 'C:/Work/Docs', 'c:\\Work\\Docs', 'C:/Work/Docs/'], ['C:/Work/Docs', 'C:/Work/Docs', 'c:/Work/Docs']]) for (const first of opens) {
+    const { call, host } = env(t); const id = await legacy(host, old, '老内容');
+    assert.equal(id, LEGACY[old]);
+    for (const dir of [first, ...opens]) assert.equal((await call(dir, 'board_open', project, 's-' + dir)).boardKey, id, `${old} ← ${first} ${dir}`);
+    assert.match(await textOf(call, first, 's-' + first), /老内容/);
+    const again = createBoardBackend(host, { taskBoards: true });
+    assert.equal((await again.externalOp({ client: 'codex', project: 'C:/Work/Docs', access: 'ro', op: 'status', args: {}, deadlineAt: Date.now() + 9000 })).boardKey, id, '外部端、重启后也是它');
+  }
+  // 第一次就用另一种大小写打开：问一下磁盘上的真名，直接接到老板
+  const { call, host } = env(t); const id = await legacy(host, P, '老内容');
+  assert.equal((await call(P.toLowerCase(), 'board_open', project)).boardKey, id);
+  // 磁盘问不到也开得了，之后见到老写法再接上
+  const lost = env(t); lost.host.node = { request: async () => { throw new Error('down'); } }; const back = await legacy(lost.host, 'C:/Work/Docs', 'x');
+  assert.equal((await lost.call('c:/work/docs', 'board_open', project)).ok, true);
+  assert.equal((await lost.call('C:/Work/Docs', 'board_open', project)).boardKey, back);
+  assert.equal((await lost.call('c:/work/docs', 'board_open', project)).boardKey, back);
+});
+test('0.20 时两种写法各有内容：两块都留着，各按原来的写法打开，重启后也一样', async t => {
+  const { call, host } = env(t); const ids = [];
+  for (const dir of ['c:/Work/Docs', 'C:/Work/Docs', 'c:/work/docs']) ids.push([dir, await legacy(host, dir, '写在 ' + dir)]);
+  for (const [dir, id] of [...ids, ...ids.toReversed()]) assert.equal((await call(dir, 'board_open', project, 's-' + dir)).boardKey, id, dir);
+  const again = createBoardBackend(host, { taskBoards: true }); const callId = randomUUID(); host.activeCalls.add(callId);
+  assert.equal((await again.handle({ tool: 'board_open', callId, args: { ...project, session_context: { session_id: 'z', workdir: 'c:/Work/Docs', workdir_is_local: true, workdir_is_read_only: false } } })).boardKey, LEGACY['c:/Work/Docs']);
+});
+test('0.20 时对话自己的板：小写盘符的也接得上', async t => {
+  for (const dir of ['c:/Work/Docs', 'C:/Work/Docs']) {
+    const { call, host } = env(t); const id = await legacy(host, dir, '对话里的老内容', JSON.stringify(['cindy', 'talk']));
+    assert.equal((await call(dir, 'board_open', { board: 'chat' }, 'talk')).boardKey, id);
+    assert.match(JSON.stringify(await call(dir, 'board_read', { board: 'chat', op: 'list' }, 'talk')), /对话里的老内容/);
+  }
+});
+test('两个后台同时第一次打开同一个文件夹，用的是同一块', async t => {
+  const { host } = env(t); const open = (backend, dir, n) => { const callId = randomUUID(); host.activeCalls.add(callId);
+    return backend.handle({ tool: 'board_open', callId, args: { ...project, session_context: { session_id: 'b' + n, workdir: dir, workdir_is_local: true, workdir_is_read_only: false } } }); };
+  const both = await Promise.all(['C:/Work/Docs', 'C:/work/docs'].map((dir, n) => open(createBoardBackend(host, { taskBoards: true }), dir, n)));
+  assert.equal(both[0].boardKey, both[1].boardKey);
 });
 test('伙伴点名项目时只差大小写：已允许的不再问一遍', async t => {
   const { call } = env(t);

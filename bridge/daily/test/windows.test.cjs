@@ -60,6 +60,15 @@ test('Windows: a grant covers one folder in any letter case, and removing it in 
   assert.equal(access.revokeAccess({ client: 'codex', project: dir.toUpperCase(), stateDir: state }).removed, true);
   assert.deepEqual([await code(project), await code(low)], ['NOT_AUTHORIZED', 'NOT_AUTHORIZED']);
 });
+test('Windows: where a folder is set to be case sensitive, a grant for Docs does not open a different folder named docs', { skip }, async t => {
+  const home = temp(t); const state = path.join(home, '.cindy-whiteboard'); access.initState(state); const top = path.join(home, 'cs'); fs.mkdirSync(top);
+  const set = spawnSync('fsutil.exe', ['file', 'setCaseSensitiveInfo', top, 'enable'], { encoding: 'utf8' });
+  if (set.status !== 0) { t.skip(`this system cannot make a folder case sensitive: ${set.stdout}`); return; }
+  fs.mkdirSync(path.join(top, 'Docs')); fs.mkdirSync(path.join(top, 'docs')); worker(t, home); await until(() => endpoint(state));
+  const { requestTool } = require('../app/server.cjs'); const code = async p => (await requestTool('codex', access.normalizeProject(p), { tool: 'board_open', args: {} }, state)).errorCode;
+  access.grantAccess({ client: 'codex', project: path.join(top, 'Docs'), access: 'full', stateDir: state });
+  assert.deepEqual([await code(path.join(top, 'Docs')), await code(path.join(top, 'docs'))], ['HOST_NOT_READY', 'NOT_AUTHORIZED']);
+});
 test('Windows: an allowed folder, or a folder above it, that later becomes a junction is no longer allowed', { skip }, async t => {
   const home = temp(t); const state = path.join(home, '.cindy-whiteboard'); access.initState(state); worker(t, home); await until(() => endpoint(state));
   const { requestTool } = require('../app/server.cjs'); const code = async p => (await requestTool('codex', access.normalizeProject(p), { tool: 'board_open', args: {} }, state)).errorCode;

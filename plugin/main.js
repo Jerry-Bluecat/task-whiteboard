@@ -1453,15 +1453,17 @@ function sha256(bytes) {
 
 // Windows 上 Cindy 记的任务文件夹是 C:/a/b（正斜杠）。同一个文件夹别的写法（反斜杠、小写盘符、\\\\?\\ 前缀）都换成这一种，免得落到另一块板
 const WIN_DIR = /^(?:[A-Za-z]:[\\/]|\\\\|\/\/)/; // 网络共享 Cindy 记成 //服务器/共享
-function cleanDir(dir) {
+function cleanDir(dir, keepDrive = false) {
   if (!WIN_DIR.test(dir)) return dir.replace(/\/+$/, '') || '/';
   const at = dir.replace(/^\\\\\?\\(UNC\\)?/i, (_, unc) => (unc ? '\\\\' : '')).replace(/\\/g, '/').replace(/\/+$/, '');
-  return at[1] === ':' ? at[0].toUpperCase() + (at.length === 2 ? ':/' : at.slice(1)) : at;
+  return at[1] === ':' ? (keepDrive ? at[0] : at[0].toUpperCase()) + (at.length === 2 ? ':/' : at.slice(1)) : at;
 }
 // Windows 文件夹名里不许有的写法：空段、.、..、特殊字符、控制字符、结尾的点或空格、系统保留名
 const WIN_BAD = /^$|[<>:"\\|?*\u0000-\u001f\u007f]|[. ]$|^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i;
 // Cindy 任务的文件夹：盘符根、网络共享照样能用白板（0.20 就能用）；写法不规范的不收
 const winDirOk = dir => /^[A-Z]:\/$/.test(dir) || dir.replace(/^(?:[A-Z]:\/|\/\/)/, '').split('/').every(seg => !WIN_BAD.test(seg));
+// 换成另一种盘符大小写；网络共享没有盘符，原样
+const otherDrive = dir => (dir[1] !== ':' ? dir : (dir[0] === dir[0].toUpperCase() ? dir[0].toLowerCase() : dir[0].toUpperCase()) + dir.slice(1));
 // Windows 不分大小写：只差大小写就是同一个文件夹
 const sameDir = (a, b) => a === b || (WIN_DIR.test(a) && a.toLowerCase() === b.toLowerCase());
 
@@ -4369,13 +4371,16 @@ function createBoardBackend(host, options = {}) {
     : isBot(context) ? '伙伴自己的' : projectLabel(homeOf(context)));
   // 用那块板时的上下文。别的项目的板：Cindy 只让读写当前任务文件夹，所以那边的文件一律当作碰不到
   const contextFor = (context, ref) => (ref === 'chat' ? { ...context, board_chat: context.board_chat ?? taskChat(context) }
-    : awayOf(ref) ? { ...context, workdir: awayOf(ref), workdir_is_local: false, board_away: homeOf(context) } : context);
-  const boardOf = async (context, ref) => getBoard(await keyOf(ref === 'project' ? { workdir: context.workdir } : contextFor(context, ref)));
+    : awayOf(ref) ? { ...context, workdir: awayOf(ref), board_dir: undefined, workdir_is_local: false, board_away: homeOf(context) } : context);
+  const boardOf = async (context, ref) => getBoard(await keyOf(ref === 'project' ? { workdir: context.workdir, board_dir: context.board_dir } : contextFor(context, ref)));
 
   // 哪块板。Windows 的项目板先认出是不是同一个文件夹（只差大小写），编号沿用第一次见到的写法：老板的编号不变，几种写法也不会各开一块。
-  // 0.20 时两种写法各写过东西的，两块都留着，不藏内容。对话自己的板不经过这里
-  const keyOf = async context => boardKeyFor(typeof context.board_chat === 'string' || typeof context.workdir !== 'string' ? context
-    : { ...context, workdir: await oneDir(context.workdir) });
+  // 0.20 时两种写法各写过东西的，两块都留着，不藏内容。board_dir 是 Cindy 给的原样（只统一了斜杠，盘符不改大写），由 handle 填；对话自己的板直接按它算
+  const keyOf = async context => {
+    if (typeof context.workdir !== 'string') return boardKeyFor(context);
+    const dir = context.board_dir ?? context.workdir;
+    return boardKeyFor({ ...context, workdir: typeof context.board_chat === 'string' ? dir : await oneDir(dir) });
+  };
   const dirNames = new Map(); // 写法 -> 编号用哪种写法
   let dirTail = Promise.resolve();
   async function oneDir(dir) {
@@ -4391,16 +4396,26 @@ function createBoardBackend(host, options = {}) {
     await openChoices();
     await library({ op: 'db.exec', dbPath: CHOICE_DB, sql: 'CREATE TABLE IF NOT EXISTS project_dir (dir TEXT PRIMARY KEY, fold TEXT NOT NULL)' });
     const fold = dir.toLowerCase();
-    const known = (await query({ dbPath: CHOICE_DB }, 'SELECT dir FROM project_dir WHERE fold = ? ORDER BY rowid', [fold])).map(row => row.dir);
-    const written = async name => writtenOn(getBoard(await boardKeyFor({ workdir: name })));
-    let use = await written(dir) ? dir : null;
-    for (const name of known) use ??= await written(name) ? name : null;
-    use ??= known[0] ?? dir;
-    if (use === dir && !known.includes(dir)) {
-      await library({ op: 'db.exec', dbPath: CHOICE_DB, sql: 'INSERT OR IGNORE INTO project_dir (dir, fold) VALUES (?, ?)', params: [dir, fold] });
-      for (const name of [...dirNames.keys()]) if (name.toLowerCase() === fold) dirNames.delete(name); // 多认出一种写法：别的写法重新认
+    const listed = async () => (await query({ dbPath: CHOICE_DB }, 'SELECT dir FROM project_dir WHERE fold = ? ORDER BY rowid', [fold])).map(row => row.dir);
+    const known = await listed();
+    // 0.20 按 Cindy 给的原样算编号，盘符可能是小写：两种盘符都查。先查这次的写法，再查登记过的
+    const firstWritten = async names => {
+      for (const name of names.flatMap(item => [item, otherDrive(item)])) {
+        if (await writtenOn(getBoard(await boardKeyFor({ workdir: name })))) return name;
+      }
+      return null;
+    };
+    let use = await firstWritten([dir, ...known]);
+    if (!use && host.node) { // 都没写过东西：再看磁盘上真实的大小写，那块可能有内容。问不到就算了
+      const found = await host.node.request({ method: 'wb/dir', params: { path: cleanDir(dir) }, timeoutMs: 3_000 }).catch(() => null);
+      const real = (found?.result ?? found)?.path;
+      if (typeof real === 'string' && real.toLowerCase() === fold) use = await firstWritten([real]);
     }
-    return use;
+    const name = use ?? known[0] ?? cleanDir(dir);
+    if (known.includes(name)) return name;
+    await library({ op: 'db.exec', dbPath: CHOICE_DB, sql: 'INSERT OR IGNORE INTO project_dir (dir, fold) VALUES (?, ?)', params: [name, fold] });
+    for (const other of [...dirNames.keys()]) if (other.toLowerCase() === fold) dirNames.delete(other); // 多认出一种写法：别的写法重新认
+    return use ?? (await listed())[0] ?? name; // 都是空板时以最早登记的为准
   }
 
   function openChoices() {
@@ -11713,7 +11728,8 @@ function createBoardBackend(host, options = {}) {
 
   async function handle({ tool, args: given = {}, callId }) {
     const dir = given.session_context?.workdir;
-    const raw = typeof dir === 'string' && WIN_DIR.test(dir) ? { ...given, session_context: { ...given.session_context, workdir: cleanDir(dir) } } : given;
+    const raw = typeof dir === 'string' && WIN_DIR.test(dir) ? { ...given, session_context: { ...given.session_context, workdir: cleanDir(dir),
+      board_dir: given.session_context.board_dir ?? cleanDir(dir, true) } } : given;
     const session = raw.session_context?.session_id;
     if (typeof session !== 'string' || session.length === 0) return failure('TASK_CONTEXT_REQUIRED');
     if (raw !== given && !winDirOk(raw.session_context.workdir)) return failure('WORKDIR_UNAVAILABLE');

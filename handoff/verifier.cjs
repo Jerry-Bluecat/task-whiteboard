@@ -31,12 +31,12 @@ function computeBoardKey(workdir) {
   if (typeof workdir !== 'string' || workdir.length === 0) {
     throw Object.assign(new Error('INVALID_WORKDIR'), { code: 'INVALID_WORKDIR' });
   }
-  // Windows folders use the form Cindy stores (C:/folder), like the board itself
-  const dir = !WIN_DIR.test(workdir) ? workdir : workdir.replace(/^\\\\\?\\(UNC\\)?/i, (_, unc) => (unc ? '\\\\' : ''))
-    .replace(/\\/g, '/').replace(/^[a-z]:/, head => head.toUpperCase());
-  const normalized = dir.replace(/\/+$/, '') || '/';
-  return sha256Hex(Buffer.from(normalized, 'utf8')).slice(0, 16);
+  return keyOfRoot(cleanRoot(workdir));
 }
+const keyOfRoot = dir => sha256Hex(Buffer.from(dir, 'utf8')).slice(0, 16);
+// Windows folders use the form Cindy stores (C:/folder), like the board itself
+const cleanRoot = dir => (!WIN_DIR.test(dir) ? dir : dir.replace(/^\\\\\?\\(UNC\\)?/i, (_, unc) => (unc ? '\\\\' : ''))
+  .replace(/\\/g, '/').replace(/^[a-z]:/, head => head.toUpperCase())).replace(/\/+$/, '') || '/';
 
 function isPlainObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -252,13 +252,15 @@ function verifyHandoff(manifest) {
   let computedBoardKey = null;
   if (typeof boardRoot === 'string' && boardRoot.length > 0) {
     computedBoardKey = computeBoardKey(boardRoot);
-    // Windows ignores case and the board keeps the spelling it saw first: the name on disk is accepted too
-    if (WIN_DIR.test(boardRoot) && manifest.expectedBoardKey !== computedBoardKey) {
+    // Windows ignores case, and a board keeps the spelling it was first used with: the name on disk and a lowercase drive are accepted too
+    if (WIN_DIR.test(boardRoot)) {
+      const names = [cleanRoot(boardRoot)];
       try {
-        const onDisk = fs.realpathSync.native(boardRoot).replace(/\\/g, '/');
-        if (onDisk.toLowerCase() === boardRoot.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
-          && computeBoardKey(onDisk) === manifest.expectedBoardKey) computedBoardKey = manifest.expectedBoardKey;
+        const onDisk = cleanRoot(fs.realpathSync.native(boardRoot));
+        if (onDisk.toLowerCase() === names[0].toLowerCase()) names.push(onDisk);
       } catch { /* reported above as a missing folder */ }
+      const keys = names.flatMap(name => [name, name.replace(/^[A-Z]:/, head => head.toLowerCase())]).map(keyOfRoot);
+      if (keys.includes(manifest.expectedBoardKey)) computedBoardKey = manifest.expectedBoardKey;
     }
   }
   if (manifest.expectedBoardKey === undefined || manifest.expectedBoardKey === null || manifest.expectedBoardKey === '') {

@@ -228,12 +228,20 @@ function projectOk(project, share = false) {
   return !project.slice(1).split('/').some(seg => seg === '' || seg === '.' || seg === '..');
 }
 
-const sameProject = (a, b) => a === b || (WIN && a.toLowerCase() === b.toLowerCase()); // Windows 不分大小写
+// Windows 不分大小写。个别文件夹可以设成区分大小写：两种写法都在、又不是同一个文件夹，就不算同一个
+function sameProject(a, b) {
+  if (a === b) return true;
+  if (!WIN || a.toLowerCase() !== b.toLowerCase()) return false;
+  try {
+    const [x, y] = [a, b].map(dir => fs.statSync(dir, { bigint: true }));
+    return x.ino === y.ino && x.dev === y.dev;
+  } catch { return true; }
+}
 // 允许过的文件夹后来被换成链接（搬走后留个联接），同一个路径就通到别处了：不再算允许。Windows 连上级一起查
 function linked(project) {
   const parts = project.split('/');
   for (let n = WIN ? 2 : parts.length; n <= parts.length; n += 1) {
-    try { if (fs.lstatSync(parts.slice(0, n).join('/')).isSymbolicLink()) return true; } catch { return false; }
+    try { if (fs.lstatSync(parts.slice(0, n).join('/')).isSymbolicLink()) return true; } catch (error) { return !['ENOENT', 'ENOTDIR'].includes(error.code); } // 文件夹不在了不算链接；一时查不了的先不放行
   }
   return false;
 }
