@@ -11,6 +11,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { WIN, slash, assertMode } = require('./platform.cjs');
 const { spawn, spawnSync } = require('node:child_process');
 const vm = require('node:vm');
 
@@ -192,7 +193,7 @@ test('0.12.0 B1: external create & update of fake progress record are rejected w
   const home = fs.mkdtempSync(path.join(tempRoot(), 'cw-b1-'));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const env = { ...process.env, HOME: home };
-  const proj = path.join(home, 'proj-b1');
+  const proj = slash(path.join(home, 'proj-b1'));
   fs.mkdirSync(proj);
 
   assert.equal(spawnSync(process.execPath, [ACCESS_CLI, 'init'], { env, encoding: 'utf8' }).status, 0);
@@ -291,7 +292,7 @@ test('0.12.0 B2: real cross-process concurrent init/grant/revoke never resurrect
   const env = { ...process.env, HOME: home };
 
   const projects = ['p0', 'p1', 'p2', 'p3', 'p4', 'p5'].map(name => {
-    const dir = path.join(home, name);
+    const dir = slash(path.join(home, name));
     fs.mkdirSync(dir);
     return dir;
   });
@@ -320,8 +321,8 @@ test('0.12.0 B2: real cross-process concurrent init/grant/revoke never resurrect
 
   // 校验最终状态：codex/p0 绝不能复活，agy/p0..p5 一条不丢，凭据未覆盖，权限严格 0600/0700，无残留锁/临时文件
   const grantsPath = path.join(stateDir, 'grants.json');
-  assert.equal(fs.lstatSync(stateDir).mode & 0o777, 0o700);
-  assert.equal(fs.lstatSync(grantsPath).mode & 0o777, 0o600);
+  assertMode(stateDir, 0o700);
+  assertMode(grantsPath, 0o600);
   assert.equal(fs.readFileSync(path.join(stateDir, 'codex.key'), 'utf8'), codexKeyBefore);
   assert.equal(fs.readFileSync(path.join(stateDir, 'agy.key'), 'utf8'), agyKeyBefore);
 
@@ -343,7 +344,7 @@ test('0.12.0 B2 lock safety: contention fails cleanly without deleting another h
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const stateDir = path.join(home, '.cindy-whiteboard');
   const env = { ...process.env, HOME: home };
-  const proj = path.join(home, 'proj-lock');
+  const proj = slash(path.join(home, 'proj-lock'));
   fs.mkdirSync(proj);
 
   assert.equal(spawnSync(process.execPath, [ACCESS_CLI, 'init'], { env, encoding: 'utf8' }).status, 0);
@@ -353,7 +354,7 @@ test('0.12.0 B2 lock safety: contention fails cleanly without deleting another h
   const lockPath = path.join(stateDir, LOCK_FILE_NAME);
   try {
     const stBefore = fs.lstatSync(lockPath);
-    assert.equal(stBefore.mode & 0o777, 0o600);
+    if (!WIN) assert.equal(stBefore.mode & 0o777, 0o600);
     const contentBefore = fs.readFileSync(lockPath, 'utf8');
 
     // 竞争超时：返回 LOCK_BUSY，且绝不删除持有者的锁
@@ -401,7 +402,7 @@ test('0.12.0 B2 stale lock: aged lock from exited pid is NEVER auto-unlinked und
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const stateDir = path.join(home, '.cindy-whiteboard');
   const env = { ...process.env, HOME: home };
-  const proj = path.join(home, 'proj-stale');
+  const proj = slash(path.join(home, 'proj-stale'));
   fs.mkdirSync(proj);
 
   assert.equal(spawnSync(process.execPath, [ACCESS_CLI, 'init'], { env, encoding: 'utf8' }).status, 0);

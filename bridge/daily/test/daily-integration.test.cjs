@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
+const { WIN, slash, assertMode } = require('./platform.cjs');
 const { spawn, spawnSync } = require('node:child_process');
 const vm = require('node:vm');
 
@@ -207,8 +208,8 @@ test('M12 offline integration: real MCP subprocess + real Node worker + fake Cin
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const env = { ...process.env, HOME: home };
 
-  const projAuth = path.join(home, 'proj-auth');
-  const projOther = path.join(home, 'proj-other');
+  const projAuth = slash(path.join(home, 'proj-auth'));
+  const projOther = slash(path.join(home, 'proj-other'));
   fs.mkdirSync(projAuth);
   fs.mkdirSync(projOther);
 
@@ -424,7 +425,7 @@ test('P0 offline integration: real worker freeSpot, per-client own on the same b
   const home = fs.mkdtempSync(path.join(tempRoot(), 'cw-p0i-'));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const env = { ...process.env, HOME: home };
-  const proj = path.join(home, 'proj-p0');
+  const proj = slash(path.join(home, 'proj-p0'));
   fs.mkdirSync(proj);
   const runAccess = (...args) => spawnSync(process.execPath, [ACCESS_CLI, ...args], { env, encoding: 'utf8' });
   assert.equal(runAccess('init').status, 0);
@@ -545,8 +546,8 @@ test('progress is read-only, off by default, per client and per project; closed 
   const home = fs.mkdtempSync(path.join(tempRoot(), 'cw-prog-'));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const env = { ...process.env, HOME: home };
-  const proj = path.join(home, 'proj-a');
-  const other = path.join(home, 'proj-b');
+  const proj = slash(path.join(home, 'proj-a'));
+  const other = slash(path.join(home, 'proj-b'));
   fs.mkdirSync(proj);
   fs.mkdirSync(other);
   const access = (...args) => spawnSync(process.execPath, [ACCESS_CLI, ...args], { env, encoding: 'utf8' });

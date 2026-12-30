@@ -5,6 +5,7 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { slash } = require('./platform.cjs');
 const { createFakeHost } = require('../../../work/agy-preview/fake-host.cjs');
 const { initState, grantAccess } = require('../access.cjs');
 
@@ -12,9 +13,9 @@ const ROOT = path.resolve(__dirname, '../../..');
 
 // taskBoards：Cindy 任务要不要每个一块自己的板（真机是；默认关，方便测项目共用的板）
 async function boot({ full = true, client = 'agy', taskBoards = false } = {}) {
-  const home = fs.mkdtempSync('/private/tmp/wb-app-');
+  const home = slash(fs.mkdtempSync('/private/tmp/wb-app-'));
   const stateDir = path.join(home, '.cindy-whiteboard');
-  const project = path.join(home, '项目甲');
+  const project = slash(path.join(home, '项目甲'));
   const downloads = path.join(home, 'Downloads');
   fs.mkdirSync(project);
   fs.mkdirSync(downloads);

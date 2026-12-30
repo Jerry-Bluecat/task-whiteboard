@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
+const { WIN, slash, assertMode } = require('./platform.cjs');
 const { spawn, spawnSync } = require('node:child_process');
 
 const ACCESS_CLI = path.resolve(__dirname, '../access.cjs');
@@ -109,7 +110,7 @@ function startMockUnixServer(t, sockPath, handler) {
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(sockPath, () => {
-      fs.chmodSync(sockPath, 0o600);
+      if (!WIN) fs.chmodSync(sockPath, 0o600);
       t.after(() => new Promise(done => server.close(() => done())));
       resolve(server);
     });
@@ -123,14 +124,14 @@ test('access.cjs: init creates 0700 dir & 0600 keys/grants without overwriting e
 
   const init1 = runAccess('init');
   assert.equal(init1.status, 0, init1.stderr);
-  assert.equal(fs.lstatSync(stateDir).mode & 0o777, 0o700);
+  assertMode(stateDir, 0o700);
 
   const codexKeyPath = path.join(stateDir, 'codex.key');
   const agyKeyPath = path.join(stateDir, 'agy.key');
   const grantsPath = path.join(stateDir, 'grants.json');
 
   for (const p of [codexKeyPath, agyKeyPath, grantsPath]) {
-    assert.equal(fs.lstatSync(p).mode & 0o777, 0o600);
+    assertMode(p, 0o600);
   }
   const codexKey1 = fs.readFileSync(codexKeyPath, 'utf8').trim();
   const agyKey1 = fs.readFileSync(agyKeyPath, 'utf8').trim();
@@ -157,9 +158,9 @@ test('access.cjs: grant, list, revoke enforce atomic 0600 grants.json and reject
   const { home, stateDir, runAccess } = makeTempEnv(t);
   assert.equal(runAccess('init').status, 0);
 
-  const projA = path.join(home, 'proj-a');
-  const projB = path.join(home, 'proj-b');
-  const projLink = path.join(home, 'proj-link');
+  const projA = slash(path.join(home, 'proj-a'));
+  const projB = slash(path.join(home, 'proj-b'));
+  const projLink = slash(path.join(home, 'proj-link'));
   fs.mkdirSync(projA);
   fs.mkdirSync(projB);
   fs.symlinkSync(projA, projLink);
@@ -171,7 +172,7 @@ test('access.cjs: grant, list, revoke enforce atomic 0600 grants.json and reject
   assert.equal(g2.status, 0, g2.stderr);
 
   const grantsPath = path.join(stateDir, 'grants.json');
-  assert.equal(fs.lstatSync(grantsPath).mode & 0o777, 0o600);
+  assertMode(grantsPath, 0o600);
   const parsed = JSON.parse(fs.readFileSync(grantsPath, 'utf8'));
   assert.deepEqual(parsed, {
     version: 1,
@@ -210,9 +211,11 @@ test('access.cjs: grant, list, revoke enforce atomic 0600 grants.json and reject
   assert.deepEqual(afterRev.grants, [{ project: projA, client: 'agy', access: 'ro' }]);
 
   // 拒绝权限过宽的私有目录与符号链接 grants.json
-  fs.chmodSync(stateDir, 0o755);
-  assert.notEqual(runAccess('list').status, 0, 'must reject 0755 state dir');
-  fs.chmodSync(stateDir, 0o700);
+  if (!WIN) {
+    fs.chmodSync(stateDir, 0o755);
+    assert.notEqual(runAccess('list').status, 0, 'must reject 0755 state dir');
+    fs.chmodSync(stateDir, 0o700);
+  }
   const fakeGrants = path.join(home, 'outside-grants.json');
   fs.writeFileSync(fakeGrants, '{"version":1,"grants":[]}\n', { mode: 0o600 });
   fs.unlinkSync(grantsPath);
@@ -231,7 +234,7 @@ test('mcp.cjs: real stdio subprocess handles initialize, tools/list, local manua
   assert.notEqual(spawnSync(process.execPath, [MCP_CLI, '--client', 'evil'], { env, encoding: 'utf8' }).status, 0);
 
   const codexKey = fs.readFileSync(path.join(stateDir, 'codex.key'), 'utf8').trim();
-  const project = path.join(home, 'demo-proj');
+  const project = slash(path.join(home, 'demo-proj'));
   fs.mkdirSync(project);
 
   const mcp = spawnMcpClient(t, 'codex', env);
@@ -319,7 +322,7 @@ test('mcp.cjs: real stdio subprocess handles initialize, tools/list, local manua
 test('mcp.cjs: timeout does NOT auto-replay, disconnect returns clean error, and loose socket/key perms are refused', async t => {
   const { home, stateDir, runAccess } = makeTempEnv(t);
   assert.equal(runAccess('init').status, 0);
-  const project = path.join(home, 'timeout-proj');
+  const project = slash(path.join(home, 'timeout-proj'));
   fs.mkdirSync(project);
   const sockPath = path.join(stateDir, 'board.sock');
 
@@ -351,7 +354,8 @@ test('mcp.cjs: timeout does NOT auto-replay, disconnect returns clean error, and
   assert.equal(disc.isError, true);
   assert.equal(disc.structuredContent.errorCode, 'SOCKET_DISCONNECTED');
 
-  // 3) 权限过宽的 socket 与凭据文件均被拒绝
+  // 3) 权限过宽的 socket 与凭据文件均被拒绝（Windows 没有这种权限位）
+  if (WIN) return;
   fs.chmodSync(sockPath, 0o666);
   const badSock = await handleToolCall('codex', { name: 'whiteboard_status', arguments: { project } }, { stateDir });
   assert.equal(badSock.isError, true);
@@ -370,7 +374,7 @@ test('mcp.cjs: whiteboard_read plain-text output matches structuredContent acros
   const { home, stateDir, env, runAccess } = makeTempEnv(t);
   assert.equal(runAccess('init').status, 0);
   const agyKey = fs.readFileSync(path.join(stateDir, 'agy.key'), 'utf8').trim();
-  const project = path.join(home, 'read-compat-proj');
+  const project = slash(path.join(home, 'read-compat-proj'));
   const unauthProj = path.join(home, 'unauth-proj');
   fs.mkdirSync(project);
   fs.mkdirSync(unauthProj);

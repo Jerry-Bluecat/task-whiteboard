@@ -8,7 +8,7 @@ const { spawn, spawnSync } = require('node:child_process');
 const { ROOT } = require('./app-harness.cjs');
 const { version } = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugin/ghost.json'), 'utf8'));
 
-test('安装包：两端接上、旧接入换掉、重复装没有副作用、卸载干净，授权和别的配置不动', async t => {
+test('安装包：两端接上、旧接入换掉、重复装没有副作用、卸载干净，授权和别的配置不动', { skip: process.platform === 'win32' \&\& 'macOS installer; see windows.test.cjs' }, async t => {
   const home = fs.mkdtempSync('/private/tmp/wb-pack-');
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const cindy = path.join(home, `task-whiteboard-${version}.cindy`);
@@ -75,7 +75,7 @@ test('安装包：两端接上、旧接入换掉、重复装没有副作用、�
   else assert.equal(config, before, 'Antigravity-only setup must leave Codex settings unchanged');
 });
 
-test('安装包：Codex 装到一半失败，原来的接入一个字不少；--text-only 的接入不替换；卸不掉就说没卸掉', t => {
+test('安装包：Codex 装到一半失败，原来的接入一个字不少；--text-only 的接入不替换；卸不掉就说没卸掉', { skip: process.platform === 'win32' \&\& 'macOS installer; see windows.test.cjs' }, t => {
   const home = fs.mkdtempSync('/private/tmp/wb-pack-');
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const cindy = path.join(home, `task-whiteboard-${version}.cindy`);

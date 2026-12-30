@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
+const { slash } = require('./platform.cjs');
 const { spawn } = require('node:child_process');
 const { initState, grantAccess } = require('../access.cjs');
 const { sendUnixRequest } = require('../mcp.cjs');
@@ -18,7 +19,7 @@ const wait = ms => new Promise(done => setTimeout(done, ms));
 async function start(t, { limits = {}, outcome = { ok: true, access: 'ro', boardKey: '0123456789abcdef', seq: 7 }, hostDelay = 0 } = {}) {
   const home = fs.mkdtempSync('/tmp/wbs-');
   const stateDir = path.join(home, '.cindy-whiteboard');
-  const project = path.join(home, 'p');
+  const project = slash(path.join(home, 'p'));
   fs.mkdirSync(project);
   initState(stateDir);
   grantAccess({ client: 'codex', project, access: 'ro', stateDir });

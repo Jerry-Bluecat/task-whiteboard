@@ -9,6 +9,8 @@ const zlib = require('node:zlib');
 const { spawn, spawnSync } = require('node:child_process');
 const { ROOT, boot } = require('./app-harness.cjs');
 const { createBoardServer, requestTool, conversationOf, workspacesOf, pageHtml, APP_URI } = require('../app/server.cjs');
+const { pathToFileURL } = require('node:url');
+const { WIN } = require('./platform.cjs');
 const { grantAccess, revokeAccess } = require('../access.cjs');
 
 function png(width, height, noise = false) {
@@ -199,7 +201,7 @@ test('真实进程：握手、列工具、读页面；长等待不挡别的请�
     for (let at = buf.indexOf('\n'); at !== -1; at = buf.indexOf('\n')) {
       const msg = JSON.parse(buf.slice(0, at));
       buf = buf.slice(at + 1);
-      if (msg.method === 'roots/list') child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { roots: [{ uri: `file://${encodeURI(env.project)}` }] } }) + '\n');
+      if (msg.method === 'roots/list') child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { roots: [{ uri: pathToFileURL(env.project).href }] } }) + '\n');
       else waits.get(msg.id)?.(msg.result);
     }
   });
@@ -225,7 +227,7 @@ test('Codex：同一套白板，和 Antigravity 各自授权；当前目录、�
   const { env, server, call, on } = await setup(t, { client: 'codex' });
   const meta = (cwd, thread = 't-1') => ({ 'codex/sandbox-state-meta': { sandboxCwd: cwd }, 'x-codex-turn-metadata': { thread_id: thread } });
   // 点入口打开时参数是空的：当前目录允许过就直接开
-  const open = (await call('board_open', {}, meta(`file://${encodeURI(env.project)}`))).structuredContent;
+  const open = (await call('board_open', {}, meta(pathToFileURL(env.project).href))).structuredContent;
   assert.equal(open.host.project, env.project);
   assert.equal(open.host.chat, 't-1');
   const other = (await call('board_open', {}, meta(env.home))).structuredContent;
@@ -248,19 +250,19 @@ test('Codex：同一套白板，和 Antigravity 各自授权；当前目录、�
 });
 
 test('选文件夹：选到的路径交给页面，取消就当没选；没允许时命令行有话可说', async t => {
-  const { env, call } = await setup(t, { full: false, pick: '/private/tmp/某个项目/' });
-  assert.equal((await call('board_page_host', { action: 'choose_folder' })).structuredContent.project, '/private/tmp/某个项目');
+  const { env, call } = await setup(t, { full: false, pick: WIN ? 'C:\\tmp\\某个项目\\' : '/private/tmp/某个项目/' });
+  assert.equal((await call('board_page_host', { action: 'choose_folder' })).structuredContent.project, WIN ? 'C:/tmp/某个项目' : '/private/tmp/某个项目');
   const closed = await call('board_open', { project: env.project });
   assert.match(closed.content[0].text, /access\.cjs" grant --client agy .*--access full/);
   const { call: none } = await setup(t, { full: false });
   assert.equal((await none('board_page_host', { action: 'choose_folder' })).structuredContent.cancelled, true);
 });
 
-test('Antigravity：按对话编号认出项目，点开就是那块板；远程对话、查不到的照旧让用户选', async t => {
+test('Antigravity：按对话编号认出项目，点开就是那块板；远程对话、查不到的照旧让用户选', { skip: WIN && 'windows.test.cjs 里另测' }, async t => {
   const { env, call } = await setup(t);
   const db = path.join(env.home, 'conversation_summaries.db');
   const row = (id, uris) => `insert into conversation_summaries values('${id}','${JSON.stringify(uris)}');`;
-  spawnSync('/usr/bin/sqlite3', [db, `pragma journal_mode=wal;create table conversation_summaries(conversation_id text, workspace_uris text);${row('c-1', [`file://${encodeURI(env.project)}`])}${row('c-2', ['file:///a', 'file:///b'])}`]);
+  spawnSync('/usr/bin/sqlite3', [db, `pragma journal_mode=wal;create table conversation_summaries(conversation_id text, workspace_uris text);${row('c-1', [pathToFileURL(env.project).href])}${row('c-2', ['file:///a', 'file:///b'])}`]);
   const meta = id => ({ 'antigravity.google/conversation_id': id });
   // 和它空闲时一样：WAL 库，内容已收进主文件，没有 -wal、-shm
   spawnSync('/usr/bin/sqlite3', [db, 'pragma wal_checkpoint(truncate)']);

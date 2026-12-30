@@ -71,10 +71,12 @@ test('Windows: Install.cmd connects both clients, repeats safely and uninstalls 
   // An npm install of Codex: codex.cmd is only a wrapper around this script
   const npm = path.join(home, 'npm'); const script = path.join(npm, 'node_modules/@openai/codex/bin/codex.js'); fs.mkdirSync(path.dirname(script), { recursive: true });
   fs.writeFileSync(path.join(path.dirname(script), 'package.json'), '{"type":"commonjs"}'); fs.writeFileSync(script, `require('fs').appendFileSync(${JSON.stringify(path.join(home, 'log'))},process.argv.slice(2).join(' ')+'\\n');if(process.argv.includes('list'))console.log('cindy-whiteboard-local')`);
-  fs.mkdirSync(path.join(home, '.gemini/config'), { recursive: true });
+  const agyConfig = path.join(home, '.gemini/config/mcp_config.json'); fs.mkdirSync(path.dirname(agyConfig), { recursive: true });
+  const other = { command: 'x', args: ['keep'] }; fs.writeFileSync(agyConfig, JSON.stringify({ mcpServers: { other, 'cindy-whiteboard': { command: 'node', args: ['C:\\old\\mcp.cjs', '--client', 'agy'] } } }));
   const env = { USERPROFILE: home, SystemRoot: process.env.SystemRoot, ComSpec: process.env.ComSpec, PATH: [npm, path.dirname(process.execPath)].join(';'), CODEX_HOME: path.join(home, '.codex') };
   const run = (...args) => spawnSync(process.env.ComSpec, ['/d', '/s', '/c', `""${path.join(pack, 'scripts/install.cmd')}" ${args.join(' ')}"`], { env, encoding: 'utf8', windowsVerbatimArguments: true });
   for (let n = 0; n < 2; n += 1) { const done = run('install', '--no-cindy'); assert.equal(done.status, 0, done.stdout + done.stderr); assert.match(done.stdout, /Antigravity: connected[^]*Codex: connected/); }
+  assert.deepEqual(JSON.parse(fs.readFileSync(agyConfig, 'utf8')).mcpServers, { other }, 'the old entry is replaced, other servers stay');
   const board = JSON.parse(fs.readFileSync(path.join(home, '.gemini/config/plugins/cindy-whiteboard/mcp_config.json'), 'utf8')).mcpServers.board;
   const hello = spawnSync(board.command, board.args, { env, encoding: 'utf8', input: '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{}}}\n' });
   assert.match(hello.stdout, /"serverInfo"/);

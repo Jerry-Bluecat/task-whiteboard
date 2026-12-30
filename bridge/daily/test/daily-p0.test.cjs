@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
+const { WIN, slash, assertMode } = require('./platform.cjs');
 const { spawnSync } = require('node:child_process');
 
 const ACCESS_CLI = path.resolve(__dirname, '../access.cjs');
@@ -43,7 +44,7 @@ function startMockUnixServer(t, sockPath, handler) {
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(sockPath, () => {
-      fs.chmodSync(sockPath, 0o600);
+      if (!WIN) fs.chmodSync(sockPath, 0o600);
       t.after(() => new Promise(done => server.close(() => done())));
       resolve(server);
     });
@@ -79,9 +80,9 @@ test('P0 client: initialize carries instructions; manual and tool descriptions s
 test('P0 client: per-project diagnosis reports only this client + this project, never other projects; no board content without a grant', async t => {
   const { home, stateDir, runAccess } = makeTempEnv(t);
   assert.equal(runAccess('init').status, 0);
-  const projA = path.join(home, 'proj-a');
-  const projSecret = path.join(home, 'proj-secret-name');
-  const projRo = path.join(home, 'proj-ro');
+  const projA = slash(path.join(home, 'proj-a'));
+  const projSecret = slash(path.join(home, 'proj-secret-name'));
+  const projRo = slash(path.join(home, 'proj-ro'));
   for (const p of [projA, projSecret, projRo]) fs.mkdirSync(p);
   assert.equal(runAccess('grant', '--client', 'codex', '--project', projSecret, '--access', 'rw').status, 0);
   assert.equal(runAccess('grant', '--client', 'agy', '--project', projA, '--access', 'rw').status, 0);
