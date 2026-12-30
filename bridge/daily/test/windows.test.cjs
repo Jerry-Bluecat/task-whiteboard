@@ -129,11 +129,11 @@ test('Windows: double-clicking Install.cmd works from a Chinese folder; a failed
   const home = temp(t); const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugin/ghost.json'), 'utf8')).version;
   const cindy = path.join(home, `task-whiteboard-${version}.cindy`); fs.writeFileSync(cindy, 'x'); const pack = path.join(home, '下载 & 工具 (1)');
   assert.equal(spawnSync(process.execPath, [path.join(ROOT, 'bridge/daily/package/build.cjs'), cindy, pack]).status, 0);
-  const fake = path.join(home, 'codex.cjs'); const log = path.join(home, 'log'); const entryFile = path.join(home, 'entry');
+  const npm = path.join(home, 'npm 全局'); const fake = path.join(npm, 'node_modules/@openai/codex/bin/codex.js'); fs.mkdirSync(path.dirname(fake), { recursive: true }); fs.writeFileSync(path.join(path.dirname(fake), 'package.json'), '{"type":"commonjs"}'); const log = path.join(home, 'log'); const entryFile = path.join(home, 'entry');
   fs.writeFileSync(fake, `const fs=require('fs');const a=process.argv.slice(2).join(' ');fs.appendFileSync(${JSON.stringify(log)},a+'\\n');if(a.startsWith('mcp get'))console.log(fs.readFileSync(${JSON.stringify(entryFile)},'utf8'));if(process.env.FAIL&&a.startsWith(process.env.FAIL)){console.error('nope');process.exit(1)}`);
   const codexHome = path.join(home, '.codex'); fs.mkdirSync(codexHome); fs.writeFileSync(path.join(codexHome, 'config.toml'), 'keep = 1\n');
   const entry = (...args) => fs.writeFileSync(entryFile, JSON.stringify({ transport: { command: 'node', args } })); const old = ['C:\\old\\mcp.cjs', '--client', 'codex'];
-  const env = { USERPROFILE: home, SystemRoot: process.env.SystemRoot, ComSpec: process.env.ComSpec, PATH: path.dirname(process.execPath), CODEX_HOME: codexHome, WB_CODEX: fake };
+  const env = { USERPROFILE: home, SystemRoot: process.env.SystemRoot, ComSpec: process.env.ComSpec, PATH: [npm, path.dirname(process.execPath)].join(';'), CODEX_HOME: codexHome };
   const run = (file, args, FAIL = '') => { fs.rmSync(log, { force: true });
     const res = spawnSync(process.env.ComSpec, ['/d', '/s', '/c', `""${path.join(pack, file)}" ${args}"`], { env: { ...env, FAIL }, input: '\r\n', encoding: 'utf8', windowsVerbatimArguments: true });
     return { ...res, log: fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '' }; };
