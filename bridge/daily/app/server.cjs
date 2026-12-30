@@ -12,12 +12,14 @@ const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
+const { fileURLToPath } = require('node:url');
 
-const { getStateDir, normalizeProject, readGrantsFile, grantAccess, assertPrivateDir, assertPrivateFile, KEY_RE } = require('../access.cjs');
+const { getStateDir, normalizeProject, readGrantsFile, grantAccess, assertPrivateDir, assertPrivateFile, endpointOf, KEY_RE } = require('../access.cjs');
 
 // In repo: bridge/daily/app -> plugin/; in installed runtime bundle: app -> plugin/
 const PLUGIN_DIR = ['../../../plugin', '../plugin'].map(rel => path.resolve(__dirname, rel)).find(dir => fs.existsSync(path.join(dir, 'ghost.json')));
 const ACCESS_CLI = path.resolve(__dirname, '../access.cjs');
+const WIN = process.platform === 'win32';
 const LABEL = { agy: 'Antigravity', codex: 'Codex' };
 const ICON = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2f6feb" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2.2"/><path d="M8 21l4-4 4 4M7 8.5h5M7 12h3M15 8.5h2v3.5h-2z"/></svg>').toString('base64');
 const ICONS = [{ src: ICON, mimeType: 'image/svg+xml', sizes: ['any'] }];
@@ -121,19 +123,20 @@ function pageHtml(client = 'agy') {
   return html.replace(tag, () => `<script>globalThis.WB_HOST=${JSON.stringify({ client, label: LABEL[client] })};${lib}</script>\n${tag}`).replace(from, () => 'const { App } = globalThis.WhiteboardApp;');
 }
 
-// ---------- Plugin Unix Socket ----------
+// ---------- Plugin socket (Unix socket, or a named pipe on Windows) ----------
 function requestTool(client, project, args, stateDir = getStateDir()) {
   return new Promise(resolve => {
     const fail = errorCode => resolve({ ok: false, errorCode });
     let line;
-    const sockPath = path.join(stateDir, 'board.sock');
+    let sockPath;
     try {
       assertPrivateDir(stateDir);
       const keyPath = path.join(stateDir, `${client}.key`);
       if (!assertPrivateFile(keyPath)) { fail('KEY_MISSING'); return; }
       const key = KEY_RE.exec(fs.readFileSync(keyPath, 'utf8'));
       if (!key) { fail('KEY_INVALID'); return; }
-      if (!assertPrivateFile(sockPath, { expectSocket: true })) { fail('SOCKET_UNAVAILABLE'); return; }
+      sockPath = endpointOf(stateDir);
+      if (!sockPath) { fail('SOCKET_UNAVAILABLE'); return; }
       const nonce = crypto.randomBytes(16).toString('hex');
       const ts = Date.now();
       const mac = crypto.createHmac('sha256', Buffer.from(key[0].trim(), 'hex'))
@@ -172,7 +175,7 @@ function requestTool(client, project, args, stateDir = getStateDir()) {
 }
 
 const HINTS = {
-  INVALID_PROJECT: 'project must be a canonical absolute folder path starting with /, without .. or trailing slash.',
+  INVALID_PROJECT: 'project must be a canonical absolute folder path (/path/to/project, or C:\\path\\to\\project on Windows), without .. or trailing slash.',
   SOCKET_UNAVAILABLE: 'Cannot connect to Task Whiteboard: Cindy is not running or the Task Whiteboard plugin is disabled. Ask the user to open Cindy and retry.',
   HOST_NOT_READY: 'Task Whiteboard in Cindy is still starting up; retry in a few seconds.',
   KEY_MISSING: 'Local whiteboard connector is not initialized yet; ask the user to re-run setup.',
@@ -418,7 +421,7 @@ function createBoardServer({ client = 'agy', stateDir = getStateDir(), downloads
 const RESOURCE_META = { ui: { prefersBorder: false }, 'openai/ui': { availableDisplayModes: ['inline', 'fullscreen'], preferredDisplayMode: 'fullscreen' } };
 
 const toProject = text => {
-  try { return normalizeProject((text.startsWith('file://') ? decodeURIComponent(new URL(text).pathname) : text).replace(/(.)\/$/, '$1').normalize('NFC')); } catch { return null; }
+  try { return normalizeProject((text.startsWith('file://') ? (WIN ? fileURLToPath(text) : decodeURIComponent(new URL(text).pathname)) : text).replace(/(.)\/$/, '$1').normalize('NFC')); } catch { return null; }
 };
 
 function workspacesOf(meta, { dataDir = process.env.ANTIGRAVITY_APP_DATA_DIR || path.join(os.homedir(), '.gemini/antigravity') } = {}) {
@@ -427,6 +430,7 @@ function workspacesOf(meta, { dataDir = process.env.ANTIGRAVITY_APP_DATA_DIR || 
   const chat = meta?.['antigravity.google/conversation_id'];
   if (typeof chat !== 'string' || !/^[A-Za-z0-9-]{1,80}$/.test(chat)) return [];
   const file = path.join(dataDir, 'conversation_summaries.db');
+  if (WIN) return winWorkspaces(file, chat);
   for (const target of [file, `file:${encodeURI(file)}?immutable=1`]) {
     const run = spawnSync('/usr/bin/sqlite3', ['-readonly', '-json', target,
       `select workspace_uris from conversation_summaries where conversation_id='${chat}'`], { encoding: 'utf8', timeout: 2000 });
@@ -434,6 +438,17 @@ function workspacesOf(meta, { dataDir = process.env.ANTIGRAVITY_APP_DATA_DIR || 
     try { return JSON.parse(JSON.parse(run.stdout)[0].workspace_uris).map(toProject).filter(Boolean); } catch { return []; }
   }
   return [];
+}
+
+// Windows has no sqlite3 command. Node 22.13+ can read the file itself; on older versions the page asks for a folder instead.
+function winWorkspaces(file, chat) {
+  let db;
+  try {
+    const { DatabaseSync } = require('node:sqlite');
+    db = new DatabaseSync(file, { readOnly: true });
+    const row = db.prepare('select workspace_uris from conversation_summaries where conversation_id = ?').get(chat);
+    return JSON.parse(row.workspace_uris).map(toProject).filter(Boolean);
+  } catch { return []; } finally { try { db?.close(); } catch { /* Already closed */ } }
 }
 
 function conversationOf(meta) {
@@ -454,13 +469,37 @@ function sniffImage(data) {
   if (head.subarray(0, 4).toString('latin1') === 'RIFF') return 'image/webp';
   return 'image/png';
 }
+const SYS = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+const POWERSHELL = path.join(SYS, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+const psArgs = script => ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-Command', script];
+const PICK_FOLDER = `[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Windows.Forms;
+$top=New-Object System.Windows.Forms.Form -Property @{TopMost=$true};$dialog=New-Object System.Windows.Forms.FolderBrowserDialog;
+$dialog.Description='Choose a project folder for Task Whiteboard';if($dialog.ShowDialog($top) -eq 'OK'){[Console]::Out.Write($dialog.SelectedPath)}`;
+const SET_CLIPBOARD = '$in=New-Object IO.StreamReader([Console]::OpenStandardInput(),(New-Object Text.UTF8Encoding $false));Set-Clipboard -Value $in.ReadToEnd()';
+
 function defaultPickFolder() {
+  if (WIN) {
+    return new Promise(resolve => {
+      execFile(POWERSHELL, psArgs(PICK_FOLDER), { timeout: 115_000, encoding: 'utf8', windowsHide: true }, (error, stdout) => resolve(error ? null : stdout.trim() || null));
+    });
+  }
   return new Promise(resolve => {
     execFile('/usr/bin/osascript', ['-e', 'activate', '-e', 'POSIX path of (choose folder with prompt "Choose a project folder for Task Whiteboard")'],
       { timeout: 115_000, encoding: 'utf8' }, (error, stdout) => resolve(error ? null : stdout.replace(/\n$/, '') || null));
   });
 }
+// Same three actions as macOS: reveal a file, copy text, open a cindy:// link. Nothing goes through cmd.exe.
+function winLaunch(command, args, input) {
+  const [exe, list, verbatim] = command === 'pbcopy' ? [POWERSHELL, psArgs(SET_CLIPBOARD), false]
+    : args[0] === '-R' ? [path.join(SYS, '..', 'explorer.exe'), [`/select,"${path.win32.normalize(args[1])}"`], true]
+      : [path.join(SYS, 'rundll32.exe'), ['url.dll,FileProtocolHandler', args[0]], false];
+  const child = spawn(exe, list, { stdio: [input === undefined ? 'ignore' : 'pipe', 'ignore', 'ignore'], windowsVerbatimArguments: verbatim, windowsHide: command === 'pbcopy' });
+  child.on('error', () => {});
+  if (input !== undefined) { child.stdin.on('error', () => {}); child.stdin.end(input); }
+  return child;
+}
 function defaultLaunch(command, args, input) {
+  if (WIN) { winLaunch(command, args, input); return; }
   const child = spawn(`/usr/bin/${command}`, args, { stdio: [input === undefined ? 'ignore' : 'pipe', 'ignore', 'ignore'],
     env: { ...process.env, LANG: 'en_US.UTF-8', LC_CTYPE: 'UTF-8' } });
   child.on('error', () => {});
@@ -522,4 +561,4 @@ function startBoardServer(options = {}) {
   process.stdin.on('end', () => { ended = true; setTimeout(() => process.exit(0), 2000).unref(); maybeExit(); });
 }
 
-module.exports = { APP_URI, MANUAL_PAGES, createBoardServer, startBoardServer, workspacesOf, pageHtml, requestTool, conversationOf };
+module.exports = { APP_URI, MANUAL_PAGES, createBoardServer, startBoardServer, workspacesOf, pageHtml, requestTool, conversationOf, ...(WIN ? { winLaunch } : {}) };

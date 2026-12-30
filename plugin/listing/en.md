@@ -23,10 +23,10 @@ Ask your agent to draw what is hard to explain in chat. It puts the conclusion o
 **Before you install**
 
 - The interface is available in English and Chinese.
-- You need Cindy 0.1.160 or later. Only macOS has been tested.
+- You need Cindy 0.1.160 or later. Everyday use is tested on macOS. Automated tests also run on Windows, but nobody has tried it in Cindy on a Windows PC yet.
 - Boards stay on your computer; the plugin does not upload them. When an agent reads a board, its content goes to the model you use, as in any chat.
 - A project board writes a text copy to `docs/board.md` in the project folder. It does not overwrite files you wrote.
 - Sharing needs the names of your conversations, companions and projects. Nothing is sent until you click **Send**, and an agent cannot send for you.
 - A small helper keeps running on your computer and opens no network port. It reads or opens files in the current project when you use file cards, and connects local tools you allow. Hidden files are never read.
-- Scripts and programs are never run. They are only selected in Finder.
+- Scripts and programs are never run. They are only selected in Finder or File Explorer.
 - Codex and Antigravity can open project boards too, using a separate connector that is not included here.

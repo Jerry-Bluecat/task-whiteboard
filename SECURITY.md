@@ -10,10 +10,10 @@ Security fixes go into the latest version. No response time is guaranteed.
 
 ## What is protected
 
-- The helper listens on a private Unix socket, not a network port.
+- The helper listens on a private Unix socket, not a network port. On Windows it uses a local named pipe with a random name, stored in your user folder.
 - Connector requests are signed, expire within 30 seconds and cannot be replayed.
 - Every request checks the exact project folder and client against your permissions.
-- Keys and permission files are readable only by your Mac account.
+- Keys and permission files are readable only by your account. On a Mac the connector checks this each time. On Windows it relies on the access rules of your user folder, which administrators can also read.
 - File access stays inside the project. Hidden files, `..` paths and symbolic links are refused.
 - Scripts and programs are never opened from the board.
 

@@ -39,7 +39,7 @@ test('查看：太长只给前面一段且不断在半个字上；看不了的�
   assert.equal((await file('text', '链接.md')).errorCode, 'PATH_INVALID');
   assert.equal((await file('text', '长.md', { workdir_is_local: false })).errorCode, 'WORKDIR_UNAVAILABLE');
 });
-test('打开原文件：文档直接打开；脚本、文件夹、没有默认应用的只在访达里选中；出项目的不开', async t => {
+test('打开原文件：文档直接打开；脚本、文件夹、没有默认应用的只在访达里选中；出项目的不开', { skip: process.platform === 'win32' && 'windows.test.cjs 里另测' }, async t => {
   const { host, node, put, file } = env(t);
   const md = put('docs/数据库.md', 'x'); const sh = put('跑.command', 'x'); const odd = put('没有应用.md', 'x');
   assert.deepEqual(await file('open', 'docs/数据库.md'), { ok: true, how: 'opened' });

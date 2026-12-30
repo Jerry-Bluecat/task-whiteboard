@@ -7688,6 +7688,12 @@ const wbDetectInitialLang = (ctx = null) => {
   if (h) return h;
   return wbNormLang(navigator.language || navigator.languages?.[0]) || "en";
 };
+const WB_MAC = !/^Win/i.test(navigator.platform || "");
+// 界面文案按 Mac 写；Windows 上把 ⌘、⇧ 换成 Ctrl、Shift，访达换成文件资源管理器。只用在界面自己的字上，不碰用户内容
+const wbKeys = (text) => (WB_MAC || typeof text !== "string" ? text : text
+  .replace(/⇧⌘(?=.)/g, "Ctrl+Shift+").replace(/⌘(?=.)/g, "Ctrl+").replace(/⇧(?=[0-9↵])/g, "Shift+").replace(/↵/g, "Enter")
+  .replace(/Ctrl\+＋/g, "Ctrl++").replace(/Ctrl\+−/g, "Ctrl+-").replace(/访达/g, "文件资源管理器").replace(/Finder/g, "File Explorer"));
+const wbHomePath = (dir) => String(dir).replace(/^(?:[A-Z]:)?[\\/]Users[\\/][^\\/]+/i, "~");
 const wbI18n = {
   lang: wbDetectInitialLang(),
   explicit: Boolean(wbReadSavedLang()),
@@ -7986,7 +7992,7 @@ const STATIC_I18N = {
 
 function applyStaticI18n() {
   const idx = wbI18n.lang === "zh" ? 1 : 0;
-  const pick = (k) => STATIC_I18N[k]?.[idx];
+  const pick = (k) => wbKeys(STATIC_I18N[k]?.[idx]);
   document.documentElement.lang = wbI18n.lang === "zh" ? "zh-CN" : "en";
   document.documentElement.dataset.lang = wbI18n.lang;
   if (!globalThis.WhiteboardApp) document.title = pick("app.title") || "Task Whiteboard";
@@ -8672,7 +8678,7 @@ const ZH_EN = {
   "有分享还没发出去": "has an unsent share draft",
   "有要发给 agent 的话写了一半": "has an unsent message to the agent"
 };
-const tr = (zh) => (wbI18n.lang === "zh" ? zh : (Object.prototype.hasOwnProperty.call(ZH_EN, zh) ? ZH_EN[zh] : zh));
+const tr = (zh) => (Object.prototype.hasOwnProperty.call(ZH_EN, zh) ? wbKeys(wbI18n.lang === "zh" ? zh : ZH_EN[zh]) : zh);
 globalThis._wbTr = tr;
 applyStaticI18n();
 /* i18n-dict:end */
@@ -8810,7 +8816,7 @@ function openInCindy(HostApp, args) {
     if (busy || dead || !ask || bar?.dataset.follow || bar?.dataset.lost || bar?.dataset.ask === ask.project) return;
     const asker = session(); // 页面可能切给另一位伙伴：旧提示点了不算
     const askName = whereText(ask.where, { board: "project", project: ask.project });
-    const shortPath = ask.project.replace(/^\/Users\/[^/]+/, "~");
+    const shortPath = wbHomePath(ask.project);
     tip(bi(`This companion wants to edit "${askName}" (${shortPath}). Allowing grants ongoing view and edit access to this board.`, `这位伙伴想写「${askName}」的白板（${shortPath}）。允许后，以后都能看、能改这块。`),
       [bi("Allow", "允许"), async () => {
         if (session() !== asker) return;
@@ -8846,7 +8852,7 @@ function openInCindy(HostApp, args) {
     const esc = (event) => { if (event.key === "Escape") { event.stopImmediatePropagation(); close(); badge.focus(); } };
     if (popup) { popup.remove(); popup = null; return; }
     const noteOf = (place) => (place.project
-      ? bi(`Same board as in that project. ${place.project.replace(/^\/Users\/[^/]+/, "~")}`, `和那个项目里看到的是同一块。${place.project.replace(/^\/Users\/[^/]+/, "~")}`)
+      ? bi(`Same board as in that project. ${wbHomePath(place.project)}`, `和那个项目里看到的是同一块。${wbHomePath(place.project)}`)
       : place.board === "chat"
         ? (bot ? bi("Earlier content drawn in this conversation", "以前画在这个对话里的内容") : bi("Notes and drafts private to this conversation", "讨论和草稿；别的对话看不到"))
         : bot ? bi("This companion's workspace; not visible in projects", "伙伴手上的事；各个项目里看不到") : bi("Shared across conversations in this project, Codex, and Antigravity", "进度和结论放这里；这个项目的对话都用这块，Codex、Antigravity 里也能打开"));
@@ -19929,7 +19935,7 @@ function pushAside(area, box, others) {
       lbl.textContent = item.label;
       const kbd = document.createElement("span");
       kbd.className = "kbd-hint";
-      kbd.textContent = item.kbd;
+      kbd.textContent = wbKeys(item.kbd);
       btn.appendChild(lbl);
       btn.appendChild(kbd);
       btn.addEventListener("click", (e) => {
@@ -31547,7 +31553,7 @@ function pushAside(area, box, others) {
       const row = Object.assign(document.createElement("button"), { type: "button", className: "share-target", textContent: item.label, title: item.detail });
       row.setAttribute("role", "radio");
       row.setAttribute("aria-checked", String(on));
-      if (item.detail) row.append(Object.assign(document.createElement("span"), { textContent: item.detail.replace(/^\/Users\/[^/]+/, "~") }));
+      if (item.detail) row.append(Object.assign(document.createElement("span"), { textContent: wbHomePath(item.detail) }));
       row.addEventListener("click", () => {
         share.target = { kind: share.kind, id: item.id, label: item.label };
         for (const other of shareEls.list.querySelectorAll(".share-target")) other.setAttribute("aria-checked", String(other === row));
@@ -34892,7 +34898,7 @@ function pushAside(area, box, others) {
       if (kbd) {
         const k = document.createElement("span");
         k.className = "kbd-hint";
-        k.textContent = kbd;
+        k.textContent = wbKeys(kbd);
         b.appendChild(k);
       }
       b.addEventListener("click", (e) => {

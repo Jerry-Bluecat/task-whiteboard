@@ -4,7 +4,14 @@ permissions:
   contents: read
 jobs:
   tests:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -15,7 +22,7 @@ jobs:
           node-version: 24
       - name: Board and connector tests
         run: |
-          node --test --test-concurrency=1 plugin/test/*.test.cjs
-          node --test --test-concurrency=1 bridge/daily/test/*.test.cjs
+          node -r ./tools/win-test-env.cjs --test --test-concurrency=1 plugin/test/*.test.cjs
+          node -r ./tools/win-test-env.cjs --test --test-concurrency=1 bridge/daily/test/*.test.cjs
       - name: Validate public files
         run: node tools/check-release.cjs

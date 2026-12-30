@@ -8,7 +8,7 @@ Task Whiteboard gives AI agents a board next to the chat. Ask for a plan, a comp
 
 *Recorded with the plugin running in a simulated host. The agent actions are scripted and the project is fictional.*
 
-> **What you need:** a Mac and [Cindy](https://github.com/makecindy/cindy) desktop 0.1.160 or later. Codex and Antigravity can use the same boards through an optional local connector.
+> **What you need:** a Mac or a Windows PC, and [Cindy](https://github.com/makecindy/cindy) desktop 0.1.160 or later. Codex and Antigravity can use the same boards through an optional local connector.
 
 [Install](#install) · [First board](#draw-your-first-board) · [Examples](#six-example-boards) · [How it works](#how-it-works) · [Docs](#documentation)
 
@@ -17,7 +17,7 @@ Task Whiteboard gives AI agents a board next to the chat. Ask for a plan, a comp
 - **See the point first.** One sentence states the conclusion. Sections below it show the evidence.
 - **Fix the exact block.** Select it or comment on it. The agent changes that block and leaves the rest alone.
 - **Keep one board per project.** Conversations in the same project folder share it, so the next agent sees what was decided and what is still open.
-- **Keep boards on your Mac.** The plugin does not upload them. When an agent reads a board, that content goes to the model you use, as in any chat.
+- **Keep boards on your computer.** The plugin does not upload them. When an agent reads a board, that content goes to the model you use, as in any chat.
 
 The interface is available in English and Chinese.
 
@@ -25,14 +25,14 @@ The interface is available in English and Chinese.
 
 ### In Cindy
 
-1. Download `task-whiteboard-0.20.0.cindy` from this repository's Releases page.
-2. Open the file and confirm the installation in Cindy.
+1. Download `task-whiteboard-0.21.0.cindy` from this repository's Releases page.
+2. Open the file and confirm the installation in Cindy. On Windows, if double-clicking does nothing, drag the file onto the Cindy shortcut.
 3. Open a conversation and click **Task Whiteboard** next to the message box.
 
 ### With Codex or Antigravity too
 
-1. Download `task-whiteboard-macos-0.20.0.zip` and extract all of it.
-2. Double-click `Install.command`.
+1. Download `task-whiteboard-macos-0.21.0.zip` or `task-whiteboard-windows-0.21.0.zip` and extract all of it.
+2. Double-click `Install.command` on a Mac or `Install.cmd` on Windows.
 3. Quit and reopen the Codex desktop app if you use it.
 
 Keep Cindy open while you use the board, because Cindy stores it. The connector needs Node.js 18 or later. See [Installation](docs/installation.md) for checksums, updates and removal.
@@ -128,7 +128,7 @@ flowchart LR
     Page <--> Plugin
     Other[Codex or Antigravity] --> Link[Local connector]
     Link -->|projects you allow| Plugin
-    Plugin --> Store[(Boards on your Mac)]
+    Plugin --> Store[(Boards on your computer)]
     Plugin --> Copy[docs/board.md for project boards]
 ```
 
@@ -136,7 +136,7 @@ The agent supplies content and a section for each block. The plugin works out si
 
 ## Good to know
 
-- Only macOS has been tested. Windows, Linux and phones have not.
+- Everyday use has been tested on macOS. Automated tests also run on Windows, but nobody has tried it in Cindy on a Windows PC yet. Linux and phones are untested.
 - Cindy must stay open while Codex or Antigravity uses a board.
 - A project board also writes a text copy to `docs/board.md` in that project. It never overwrites a file you wrote yourself.
 - Once you allow Codex or Antigravity on a project, its agent can change that project's board without asking each time. You can undo changes and [withdraw access](docs/permissions.md).

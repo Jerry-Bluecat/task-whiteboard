@@ -240,7 +240,7 @@ test('mcp.cjs: real stdio subprocess handles initialize, tools/list, local manua
   const initRes = await mcp.request('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
   assert.equal(initRes.result.protocolVersion, '2024-11-05');
   assert.equal(initRes.result.serverInfo.name, 'cindy-whiteboard-codex');
-  assert.equal(initRes.result.serverInfo.version, '0.20.0');
+  assert.equal(initRes.result.serverInfo.version, '0.21.0');
   mcp.notify('notifications/initialized');
 
   // 2) tools/list：4 个英文工具，status/read/write 均显式要求 project

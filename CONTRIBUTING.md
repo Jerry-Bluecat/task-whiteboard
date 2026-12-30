@@ -6,7 +6,7 @@ The project has no license yet (see the [README](README.md#license)). Ask about 
 
 ## Set up
 
-Use macOS and Node.js 24 with built-in `node:sqlite`. The tests need no packages to install.
+Use macOS or Windows and Node.js 24 with built-in `node:sqlite`. The tests need no packages to install.
 
 ```text
 plugin/           Cindy plugin: backend, board page, helper, agent manual

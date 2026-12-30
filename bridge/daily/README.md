@@ -1,12 +1,12 @@
 # Connector for Codex and Antigravity
 
-Lets Codex and Antigravity use Task Whiteboard on the same Mac. Project boards are the same ones you see in Cindy.
+Lets Codex and Antigravity use Task Whiteboard on the same computer. Project boards are the same ones you see in Cindy.
 
-**To install it**, use the macOS package and follow [Installation](../../docs/installation.md). This page is for people who want the details or a narrower setup.
+**To install it**, use the macOS or Windows package and follow [Installation](../../docs/installation.md). This page is for people who want the details or a narrower setup.
 
 ## How it connects
 
-Each client starts `mcp.cjs` as a local MCP server. The connector signs requests and sends them through a Unix socket in `~/.cindy-whiteboard` to the plugin running in Cindy. No network port is opened. Cindy must be open.
+Each client starts `mcp.cjs` as a local MCP server. The connector signs requests and sends them through a Unix socket in `~/.cindy-whiteboard` (a named pipe on Windows) to the plugin running in Cindy. No network port is opened. Cindy must be open.
 
 | File | Job |
 |---|---|
@@ -60,21 +60,21 @@ Add `--progress yes` to a grant to let the client read the project's progress ar
 | `KEY_MISSING`, `STATE_DIR_MISSING` | Run `access.cjs init` or the installer |
 | `LOCK_BUSY` | Another permission command is running. If none is, a stopped command left `~/.cindy-whiteboard/.access.lock` behind; remove it and try again |
 
-## Build the macOS package
+## Build the package
 
 You need a `.cindy` file whose version matches `plugin/ghost.json`, and the example pictures in `assets/`.
 
 ```sh
-node bridge/daily/package/build.cjs /path/to/task-whiteboard-0.20.0.cindy /path/to/empty-folder
+node bridge/daily/package/build.cjs /path/to/task-whiteboard-0.21.0.cindy /path/to/empty-folder
 ```
 
 ## Remove it completely
 
-1. Run `sh scripts/install.sh uninstall` from the package.
+1. Run `sh scripts/install.sh uninstall` (`scripts\install.cmd uninstall` on Windows) from the package.
 2. Quit Cindy, then delete `~/.cindy-whiteboard`. This removes keys and every project permission.
 
 Boards stay in Cindy.
 
 ## Limits of the protection
 
-This separates clients and projects for one person on one Mac. Another program running under the same Mac account can read the keys. See [Security](../../SECURITY.md).
+This separates clients and projects for one person on one computer. Another program running under the same account can read the keys. See [Security](../../SECURITY.md).

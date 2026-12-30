@@ -1,6 +1,6 @@
 # Privacy
 
-Task Whiteboard keeps boards on your Mac. The plugin has no account system, usage tracking or upload service of its own.
+Task Whiteboard keeps boards on your computer. The plugin has no account system, usage tracking or upload service of its own.
 
 ## Where data is kept
 
@@ -9,7 +9,7 @@ Task Whiteboard keeps boards on your Mac. The plugin has no account system, usag
 | Boards, comments, change history and imported images | The plugin's library inside Cindy |
 | Text copy of a project board | `docs/board.md` or `docs/board.whiteboard.md` in that project |
 | Board exports | The project folder, or where you save a PNG |
-| Connector keys and project permissions | `~/.cindy-whiteboard`, readable only by your Mac account |
+| Connector keys and project permissions | `~/.cindy-whiteboard`, in your user folder, readable only by your account |
 
 If a project folder is synced or committed to Git, its `docs/board.md` goes with it. Check that file before you publish a repository.
 

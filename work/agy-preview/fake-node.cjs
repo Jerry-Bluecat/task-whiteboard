@@ -7,6 +7,7 @@ exports.startNode = () => {
   const log = path.join(home, 'open.log'); const stub = path.join(home, 'stub.cjs');
   fs.writeFileSync(log, '');
   fs.writeFileSync(stub, `require('node:child_process').execFile=(cmd,args,opt,done)=>{require('node:fs').appendFileSync(${JSON.stringify(log)},JSON.stringify([cmd,...args])+'\\n');setTimeout(()=>done(args.some(a=>a.includes('没有应用'))&&args.length===1?new Error('x'):null),5)};`);
+  fs.appendFileSync(stub, `if(process.platform==='win32')require('node:child_process').spawn=(cmd,args)=>{require('node:fs').appendFileSync(${JSON.stringify(log)},JSON.stringify([cmd,...args])+'\\n');const e=new (require('node:events'))();e.unref=()=>{};setImmediate(()=>e.emit('spawn'));return e;};`);
   const child = spawn(process.execPath, ['-r', stub, path.join(__dirname, '../../plugin/node/worker.cjs')], { env: { HOME: home, PATH: process.env.PATH }, stdio: ['pipe', 'pipe', 'ignore'] });
   const waiting = new Map(); let id = 0;
   require('node:readline').createInterface({ input: child.stdout }).on('line', line => { const msg = JSON.parse(line); waiting.get(msg.id)?.(msg); waiting.delete(msg.id); });

@@ -2,6 +2,7 @@
 
 // 任务白板 0.12.0 常驻 Node worker：本机外部 Codex / AGY 入口。
 // - 只监听私有目录里的 Unix socket（~/.cindy-whiteboard/board.sock，0600），不开网络端口、不读写白板文件或 SQLite。
+// - Windows 没有这种 socket 和 0600：改用本机命名管道，管道名每次随机，写在私有目录的 board.pipe 里；私有目录靠用户文件夹自带的权限只给本人。
 // - 每条连接一行 JSON 请求：HMAC-SHA256 验签（每端一把 32 字节密钥，0600 文件），±30 秒时间窗，nonce 防重放，
 //   每次现读 grants.json 按「项目 + 端」逐条授权；通过后用 node-notification「wb/op」交给 main.js，
 //   由 main.js 在本板串行队列里用 library 读写，再用 wb/op_result 交回。超时不重放。
@@ -14,13 +15,15 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const readline = require('node:readline');
-const { execFile } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 
 // 和 ghost.json 一致（package.test.cjs 会查）：安装脚本靠它知道 Cindy 里的插件要不要更新
-const VERSION = '0.20.0';
+const VERSION = '0.21.0';
 
 const PRIVATE_DIR = path.join(os.homedir(), '.cindy-whiteboard');
-const SOCKET_PATH = path.join(PRIVATE_DIR, 'board.sock');
+const WIN = process.platform === 'win32';
+const SOCKET_PATH = path.join(PRIVATE_DIR, WIN ? 'board.pipe' : 'board.sock');
+const PIPE_RE = /^\\\\\.\\pipe\\cindy-whiteboard-[0-9a-f]{32}$/;
 const GRANTS_PATH = path.join(PRIVATE_DIR, 'grants.json');
 const CLIENTS = new Set(['codex', 'agy']);
 const OPS = new Set(['status', 'read', 'write', 'tool']);
@@ -168,7 +171,7 @@ function privateDirOk() {
   try { st = fs.lstatSync(PRIVATE_DIR); } catch { return false; }
   if (st.isSymbolicLink() || !st.isDirectory()) return false;
   if (UID !== null && st.uid !== UID) return false;
-  return (st.mode & 0o077) === 0;
+  return WIN || (st.mode & 0o077) === 0;
 }
 
 // 读 0600、本用户、非符号链接的普通文件；打开后再核一次是同一个文件
@@ -176,12 +179,12 @@ function readPrivateFile(file, maxBytes) {
   const st = fs.lstatSync(file);
   if (st.isSymbolicLink() || !st.isFile()) throw new Error('not a regular file');
   if (UID !== null && st.uid !== UID) throw new Error('wrong owner');
-  if ((st.mode & 0o077) !== 0) throw new Error('too open');
+  if (!WIN && (st.mode & 0o077) !== 0) throw new Error('too open');
   if (st.size > maxBytes) throw new Error('too large');
   const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
   try {
     const fst = fs.fstatSync(fd);
-    if (fst.ino !== st.ino || fst.dev !== st.dev || fst.size > maxBytes) throw new Error('file changed');
+    if (fst.ino !== st.ino || (!WIN && fst.dev !== st.dev) || fst.size > maxBytes) throw new Error('file changed');
     const buf = Buffer.alloc(fst.size);
     let read = 0;
     while (read < buf.length) {
@@ -205,9 +208,18 @@ function readKey(client) {
   }
 }
 
+// Windows 不许出现在名字里的字符（冒号还会指到文件的附加流），结尾的点和空格会被系统悄悄去掉
+const WIN_BAD = /[<>:"\\|?*\u0000-\u001f\u007f]|[. ]$|^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i;
 // 规范绝对路径：以 / 开头，没有 .、..、空段和结尾斜线（根目录除外），不含控制字符；不做 realpath
+// Windows 上是 C:/a/b 或 //服务器/共享/…（大写盘符、正斜杠），盘符根不收
 function projectOk(project) {
-  if (typeof project !== 'string' || project.length < 1 || project.length > 4096 || !project.startsWith('/')) return false;
+  if (typeof project !== 'string' || project.length < 1 || project.length > 4096) return false;
+  if (WIN) {
+    const head = /^(?:[A-Z]:(?=\/[^/])|\/(?=\/[^/]+\/[^/]))/.exec(project);
+    return Boolean(head) && project.normalize('NFC') === project
+      && project.slice(head[0].length + 1).split('/').every(seg => seg !== '' && !WIN_BAD.test(seg));
+  }
+  if (!project.startsWith('/')) return false;
   // 只认 NFC：同一目录的另一种 Unicode 写法会落到另一块板上
   if (project.normalize('NFC') !== project) return false;
   if (/[\u0000-\u001f\u007f]/.test(project)) return false;
@@ -266,7 +278,7 @@ function hostFile(params) {
 function fsOp(params) {
   const rel = params.path ?? '';
   const segs = rel === '' ? [] : String(rel).split('/');
-  if (typeof rel !== 'string' || !segs.every(seg => FS_SEGMENT.test(seg)) || (!segs.length && params.op !== 'list')) return fsFail('PATH_INVALID');
+  if (typeof rel !== 'string' || !segs.every(seg => FS_SEGMENT.test(seg) && !(WIN && WIN_BAD.test(seg))) || (!segs.length && params.op !== 'list')) return fsFail('PATH_INVALID');
   try {
     if (params.op === 'read') return fsRead(params.project, segs, params.offset ?? 0);
     if (params.op === 'list') return fsList(params.project, segs);
@@ -284,12 +296,13 @@ function realDir(dir) {
   if (!projectOk(dir)) return fsFail('PATH_INVALID');
   try {
     if (!fs.statSync(dir).isDirectory()) return fsFail('NOT_FOUND');
-    const real = fs.realpathSync.native(dir).normalize('NFC');
+    const real = winSlash(fs.realpathSync.native(dir)).normalize('NFC');
     return { ok: true, path: real.toLowerCase() === dir.toLowerCase() ? real : dir }; // 经过符号链接的保持原样：Cindy 认的是用户打开的那个路径
   } catch {
     return fsFail('NOT_FOUND');
   }
 }
+const winSlash = dir => (WIN ? dir.replace(/\\/g, '/').replace(/^[a-z]:/, head => head.toUpperCase()) : dir);
 const wbError = code => Object.assign(new Error(code), { wb: code });
 // 从项目目录往下逐段核：中途任何一段是符号链接都拒；返回目标的绝对路径
 function fsWalk(project, segs, makeDirs = false) {
@@ -327,9 +340,19 @@ function fsRead(project, segs, offset) {
 }
 // 用电脑的默认应用打开。只直接打开文档、图片、音视频和网页；脚本、程序这类一打开就会运行的，改为在访达里选中
 const OPENABLE = /\.(?:md|markdown|txt|csv|tsv|json|ya?ml|log|pdf|html?|png|jpe?g|webp|gif|svg|heic|docx?|xlsx?|pptx?|rtf|pages|numbers|key|canvas|mp4|mov|mp3|m4a|wav)$/i;
+// Windows：交给资源管理器，不经过命令行解释，名字里的 & 和 % 不会被当成命令。它打开成功也常返回 1，所以只看有没有启动起来
+function winOpen(file, direct) {
+  return new Promise(resolve => {
+    const child = spawn(path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe'), [direct ? `"${file}"` : `/select,"${file}"`],
+      { windowsVerbatimArguments: true, stdio: 'ignore', detached: true });
+    child.once('error', () => resolve(fsFail('OPEN_FAILED')));
+    child.once('spawn', () => { child.unref(); resolve({ ok: true, how: direct ? 'opened' : 'revealed' }); });
+  });
+}
 function fsOpen(project, segs) {
-  if (process.platform !== 'darwin') return fsFail('NOT_SUPPORTED');
+  if (process.platform !== 'darwin' && !WIN) return fsFail('NOT_SUPPORTED');
   const file = fsWalk(project, segs);
+  if (WIN) return winOpen(path.win32.normalize(file), fs.statSync(file).isFile() && OPENABLE.test(file));
   const run = args => new Promise(resolve => execFile('/usr/bin/open', args, { timeout: 8000 }, error => resolve(!error)));
   const reveal = async () => (await run(['-R', file]) ? { ok: true, how: 'revealed' } : fsFail('OPEN_FAILED'));
   if (!fs.statSync(file).isFile() || !OPENABLE.test(file)) return reveal();
@@ -373,12 +396,21 @@ function fsWrite(params, segs) {
   const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${writeId.slice(0, 8)}.tmp`);
   try {
     fs.writeFileSync(tmp, entry.parts.join(''), { flag: 'wx' });
-    fs.renameSync(tmp, file);
+    replaceFile(tmp, file);
   } catch (error) {
     try { fs.unlinkSync(tmp); } catch { /* 没写成就没有 */ }
     throw error;
   }
   return { ok: true, path: segs.join('/') };
+}
+// Windows 上别的程序（编辑器、杀毒）正开着那个文件时改名会失败，多半一眨眼就好：等一下再试几次
+function replaceFile(from, to) {
+  for (let n = 0; ; n += 1) {
+    try { fs.renameSync(from, to); return; } catch (error) {
+      if (!WIN || n >= 5 || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40);
+    }
+  }
 }
 function fsDelete(project, segs) {
   if (!fsWritable(segs) || segs[0] === 'docs' && segs.length === 2) throw wbError('PERMISSION_DENIED');
@@ -545,7 +577,7 @@ setInterval(() => {
     try {
       const st = fs.lstatSync(SOCKET_PATH);
       // 路径被换成别的文件或别人的 socket：不关自己（关闭会顺手删掉那个路径），留给人处理
-      if (!st.isSocket() || (socketIno !== null && st.ino !== socketIno)) return;
+      if (!(WIN ? st.isFile() : st.isSocket()) || (socketIno !== null && st.ino !== socketIno)) return;
     } catch {
       ok = false; // board.sock 被删了：关掉旧监听重新建
     }
@@ -560,6 +592,38 @@ setInterval(() => {
 }, LISTEN_RETRY_MS);
 
 // 旧 socket：本用户的 socket 且连不上才删；连得上说明另一个 worker 在用，不动它；不是 socket 的一律不删
+// Windows：board.pipe 里记着上次的管道名。那条还连得上，说明另一个 worker 在用
+function readPipeName() {
+  try { const name = readPrivateFile(SOCKET_PATH, 200).toString('utf8'); return PIPE_RE.test(name) ? name : null; } catch { return null; }
+}
+function clearStalePipe(next) {
+  const name = readPipeName();
+  if (!name) return next(!fs.existsSync(SOCKET_PATH) || fs.lstatSync(SOCKET_PATH).isFile());
+  const probe = net.connect(name);
+  probe.once('connect', () => { probe.destroy(); log('board.pipe is already in use by another process; retrying'); next(false); });
+  probe.once('error', () => next(true));
+}
+function listenOnPipe() {
+  const name = `\\\\.\\pipe\\cindy-whiteboard-${crypto.randomBytes(16).toString('hex')}`;
+  const srv = net.createServer(onConnection);
+  srv.once('error', () => { srv.close(); server = null; listening = false; scheduleListen(); });
+  srv.listen(name, () => {
+    const tmp = `${SOCKET_PATH}.${process.pid}.tmp`;
+    try {
+      fs.writeFileSync(tmp, name);
+      replaceFile(tmp, SOCKET_PATH);
+      socketIno = fs.lstatSync(SOCKET_PATH).ino;
+    } catch {
+      try { fs.unlinkSync(tmp); } catch { /* 没写成就没有 */ }
+      srv.close();
+      scheduleListen();
+      return;
+    }
+    server = srv;
+    listening = true;
+    srv.on('error', () => {});
+  });
+}
 function clearStaleSocket(next) {
   let st;
   try { st = fs.lstatSync(SOCKET_PATH); } catch (error) { if (error.code === 'ENOENT') return next(true); return next(false); }
@@ -578,8 +642,9 @@ function clearStaleSocket(next) {
 function tryListen() {
   if (listening || server) return;
   if (!privateDirOk()) { scheduleListen(); return; }
-  clearStaleSocket(ok => {
+  (WIN ? clearStalePipe : clearStaleSocket)(ok => {
     if (!ok || listening || server) { if (!listening) scheduleListen(); return; }
+    if (WIN) { listenOnPipe(); return; }
     const srv = net.createServer(onConnection);
     const previous = process.umask(0o177);
     srv.once('error', () => { process.umask(previous); srv.close(); server = null; listening = false; scheduleListen(); });
@@ -598,6 +663,7 @@ function shutdown() {
   failAllPending('HOST_DISCONNECTED');
   if (server) {
     try { server.close(); } catch { /* 忽略 */ }
+    if (WIN) { try { if (fs.lstatSync(SOCKET_PATH).ino === socketIno) fs.unlinkSync(SOCKET_PATH); } catch { /* 已经没了 */ } }
   }
   setTimeout(() => process.exit(0), 50).unref?.();
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Repeatable headless browser verification for Task Whiteboard v0.20.0 bilingual UI.
+// Repeatable headless browser verification for Task Whiteboard v0.21.0 bilingual UI.
 // Uses Playwright's dedicated chrome-headless-shell (never regular Chrome) + simulated host
 // work/agy-preview/task-host.cjs (never real user data).
 // Protected by per-call CDP timeouts, socket close/error rejection, and a hard overall watchdog

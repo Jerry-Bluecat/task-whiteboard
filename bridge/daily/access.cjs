@@ -18,6 +18,12 @@ const KEY_RE = /^[0-9a-f]{64}\n?$/;
 const STATE_DIR_NAME = '.cindy-whiteboard';
 const LOCK_FILE_NAME = '.access.lock';
 const DEFAULT_LOCK_TIMEOUT_MS = 5000;
+const WIN = process.platform === 'win32';
+// Windows has no Unix sockets or 0600 modes. The worker listens on a randomly named pipe recorded in board.pipe,
+// and privacy comes from the access rules Windows already puts on the user profile folder.
+const PIPE_RE = /^\\\\\.\\pipe\\cindy-whiteboard-[0-9a-f]{32}$/;
+const WIN_BUSY = new Set(['EPERM', 'EACCES', 'EBUSY']);
+const tooOpen = st => !WIN && (st.mode & 0o077) !== 0;
 const SLEEP_BUF = new Int32Array(new SharedArrayBuffer(4));
 
 function sleepSync(ms) {
@@ -47,6 +53,12 @@ function acquireStateLock(dirPath, { lockTimeoutMs = DEFAULT_LOCK_TIMEOUT_MS } =
       if (fd !== null) {
         try { fs.closeSync(fd); } catch {}
       }
+      // A lock file being deleted by another process reports EPERM on Windows until its last handle closes
+      if (WIN && WIN_BUSY.has(err?.code)) {
+        if (Date.now() >= deadline) throw err;
+        sleepSync(delay);
+        continue;
+      }
       if (!err || err.code !== 'EEXIST') throw err;
 
       let st = null;
@@ -59,7 +71,7 @@ function acquireStateLock(dirPath, { lockTimeoutMs = DEFAULT_LOCK_TIMEOUT_MS } =
       if (st.isSymbolicLink()) throw errWithCode('SYMLINK_REJECTED', 'Lock file is a symlink; refused');
       if (!st.isFile()) throw errWithCode('INVALID_LOCK_FILE', 'Lock path is not a regular file');
       if (!isSelfOwned(st)) throw errWithCode('FILE_OWNER_MISMATCH', 'Lock file is not owned by the current user');
-      if ((st.mode & 0o077) !== 0) throw errWithCode('FILE_PERM_TOO_OPEN', 'Lock file permissions are too open (must be 0600)');
+      if (tooOpen(st)) throw errWithCode('FILE_PERM_TOO_OPEN', 'Lock file permissions are too open (must be 0600)');
 
       if (Date.now() >= deadline) {
         throw errWithCode('LOCK_BUSY', 'Another authorization command is modifying configuration (or a previous command exited abnormally); retry shortly, or confirm no access.cjs process is running and remove ~/.cindy-whiteboard/.access.lock manually');
@@ -75,7 +87,7 @@ function releaseStateLock(lock) {
   try {
     const st = fs.lstatSync(lock.lockPath);
     if (st.isSymbolicLink() || !st.isFile() || !isSelfOwned(st)) return;
-    if (st.ino !== lock.ino || st.dev !== lock.dev) return;
+    if (!sameFile(st, lock)) return;
     const raw = fs.readFileSync(lock.lockPath, 'utf8');
     const parsed = JSON.parse(raw);
     if (parsed && parsed.lockId === lock.lockId && parsed.pid === process.pid) {
@@ -85,6 +97,8 @@ function releaseStateLock(lock) {
     // Never unlink another process's lock
   }
 }
+
+const sameFile = (a, b) => a.ino === b.ino && (WIN || a.dev === b.dev);
 
 function withStateLock(dirPath, fn, opts = {}) {
   const lock = acquireStateLock(dirPath, opts);
@@ -127,7 +141,7 @@ function assertPrivateDir(dirPath) {
   if (st.isSymbolicLink()) throw errWithCode('SYMLINK_REJECTED', 'Refusing symlink as private state directory');
   if (!st.isDirectory()) throw errWithCode('INVALID_STATE_DIR', 'Private state directory path is not a directory');
   if (!isSelfOwned(st)) throw errWithCode('DIR_OWNER_MISMATCH', 'Private state directory is not owned by the current user');
-  if ((st.mode & 0o077) !== 0) throw errWithCode('DIR_PERM_TOO_OPEN', 'Private state directory permissions are too open (must be 0700)');
+  if (tooOpen(st)) throw errWithCode('DIR_PERM_TOO_OPEN', 'Private state directory permissions are too open (must be 0700)');
   return st;
 }
 
@@ -146,7 +160,7 @@ function assertPrivateFile(filePath, { expectSocket = false } = {}) {
     throw errWithCode('INVALID_FILE', `Not a regular file: ${path.basename(filePath)}`);
   }
   if (!isSelfOwned(st)) throw errWithCode('FILE_OWNER_MISMATCH', `File is not owned by the current user: ${path.basename(filePath)}`);
-  if ((st.mode & 0o077) !== 0) throw errWithCode('FILE_PERM_TOO_OPEN', `File permissions are too open (must be 0600): ${path.basename(filePath)}`);
+  if (tooOpen(st)) throw errWithCode('FILE_PERM_TOO_OPEN', `File permissions are too open (must be 0600): ${path.basename(filePath)}`);
   return st;
 }
 
@@ -166,6 +180,7 @@ function normalizeProject(rawProject, { rejectSymlinkOnDisk = false } = {}) {
   if (/[\u0000-\u001f\u007f]/.test(rawProject)) {
     throw errWithCode('INVALID_PROJECT', 'project contains illegal control characters');
   }
+  if (WIN) return normalizeWindowsProject(rawProject, rejectSymlinkOnDisk);
   if (rawProject.includes('*') || rawProject.includes('?') || rawProject.startsWith('~')) {
     throw errWithCode('INVALID_PROJECT', 'Wildcards and home shorthands are rejected; pass an exact absolute project path');
   }
@@ -182,20 +197,38 @@ function normalizeProject(rawProject, { rejectSymlinkOnDisk = false } = {}) {
       throw errWithCode('INVALID_PROJECT', 'project must be a canonical absolute path without empty, ., or .. segments');
     }
   }
-  if (rejectSymlinkOnDisk) {
-    try {
-      const leaf = fs.lstatSync(stripped);
-      if (leaf.isSymbolicLink()) {
-        throw errWithCode('SYMLINK_REJECTED', 'project path is a symlink; use the real directory path');
-      }
-      if (!leaf.isDirectory()) {
-        throw errWithCode('INVALID_PROJECT', 'project path exists but is not a directory');
-      }
-    } catch (err) {
-      if (!err || err.code !== 'ENOENT') throw err;
+  if (rejectSymlinkOnDisk) assertRealDir(stripped);
+  return stripped;
+}
+
+function assertRealDir(stripped) {
+  try {
+    const leaf = fs.lstatSync(stripped);
+    if (leaf.isSymbolicLink()) {
+      throw errWithCode('SYMLINK_REJECTED', 'project path is a symlink; use the real directory path');
+    }
+    if (!leaf.isDirectory()) {
+      throw errWithCode('INVALID_PROJECT', 'project path exists but is not a directory');
+    }
+  } catch (err) {
+    if (!err || err.code !== 'ENOENT') throw err;
+  }
+}
+
+// Same form Cindy stores: C:/folder. Backslashes, a lowercase drive and the \\?\ prefix are accepted and converted.
+function normalizeWindowsProject(raw, rejectSymlinkOnDisk) {
+  let dir = raw.replace(/^\\\\\?\\(UNC\\)?/i, (_, unc) => (unc ? '\\\\' : '')).replace(/\\/g, '/').replace(/\/+$/, '');
+  if (/^[a-z]:/.test(dir)) dir = dir[0].toUpperCase() + dir.slice(1);
+  if (/^[A-Z]:$/.test(dir)) throw errWithCode('INVALID_PROJECT', 'Refusing to grant a whole drive; specify a concrete project directory');
+  if (dir.startsWith('//')) throw errWithCode('INVALID_PROJECT', 'Network share folders are not supported here; use a project on a local drive');
+  if (!/^[A-Z]:\/[^/]/.test(dir)) throw errWithCode('INVALID_PROJECT', 'project must be an absolute path such as C:\\Users\\me\\project');
+  for (const part of dir.slice(3).split('/')) {
+    if (part === '' || /[<>:"|?*]|[. ]$|^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(part)) {
+      throw errWithCode('INVALID_PROJECT', 'project must be a canonical absolute path without empty, ., .. or reserved segments');
     }
   }
-  return stripped;
+  if (rejectSymlinkOnDisk) assertRealDir(dir);
+  return dir;
 }
 
 function validateClient(client) {
@@ -206,6 +239,29 @@ function validateClient(client) {
 function validateAccess(access) {
   if (!ACCESS_LEVELS.has(access)) throw errWithCode('INVALID_ACCESS', 'access must be ro, rw, or full');
   return access;
+}
+
+// An editor or virus scanner can briefly hold the target open on Windows
+function replaceFile(from, to) {
+  for (let n = 0; ; n += 1) {
+    try { fs.renameSync(from, to); return; } catch (err) {
+      if (!WIN || n >= 10 || !WIN_BUSY.has(err.code)) throw err;
+      sleepSync(40);
+    }
+  }
+}
+
+// Where the worker listens: the socket path, or the pipe name on Windows. Null when it is not running.
+function endpointOf(stateDir) {
+  if (!WIN) {
+    const file = path.join(stateDir, 'board.sock');
+    return assertPrivateFile(file, { expectSocket: true }) ? file : null;
+  }
+  const file = path.join(stateDir, 'board.pipe');
+  if (!assertPrivateFile(file)) return null;
+  const name = fs.readFileSync(file, 'utf8');
+  if (!PIPE_RE.test(name)) throw errWithCode('INVALID_SOCKET', 'board.pipe does not contain a whiteboard pipe name');
+  return name;
 }
 
 function writeFileAtomic0600(dirPath, fileName, content, expectedBefore = undefined) {
@@ -227,10 +283,10 @@ function writeFileAtomic0600(dirPath, fileName, content, expectedBefore = undefi
       const nowSnap = fileDigestOrNull(target);
       const same = expectedBefore === null
         ? nowSnap === null
-        : (nowSnap !== null && nowSnap.ino === expectedBefore.ino && nowSnap.dev === expectedBefore.dev && nowSnap.sha256 === expectedBefore.sha256);
+        : (nowSnap !== null && sameFile(nowSnap, expectedBefore) && nowSnap.sha256 === expectedBefore.sha256);
       if (!same) throw errWithCode('CONCURRENT_MODIFICATION', 'Grants file changed before commit; stale write rejected');
     }
-    fs.renameSync(tmpPath, target);
+    replaceFile(tmpPath, target);
   } catch (err) {
     if (fd !== null) {
       try { fs.closeSync(fd); } catch {}
@@ -466,6 +522,7 @@ module.exports = {
   getStateDir,
   assertPrivateDir,
   assertPrivateFile,
+  endpointOf,
   assertNoSymlinkAncestors,
   normalizeProject,
   validateClient,

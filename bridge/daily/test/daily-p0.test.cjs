@@ -57,7 +57,7 @@ test('P0 client: initialize carries instructions; manual and tool descriptions s
   }
   const init = await mcp.handleJsonRpc('codex', { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {} } });
   assert.equal(init.result.instructions, mcp.SERVER_INSTRUCTIONS);
-  assert.equal(init.result.serverInfo.version, '0.20.0');
+  assert.equal(init.result.serverInfo.version, '0.21.0');
   for (const needle of ['freeSpot', 'own', 'snapshot', 'SEQ_CONFLICT', 'VERSION_CONFLICT', 'diagnosis']) {
     assert.ok(mcp.LOCAL_MANUAL.includes(needle), `manual mentions ${needle}`);
   }

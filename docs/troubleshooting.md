@@ -6,14 +6,17 @@ Start with this check if you use the connector. Run it in the extracted package 
 sh scripts/install.sh status
 ```
 
+On Windows, use `scripts\install.cmd status`.
+
 ## Opening the board
 
 | What you see | Try this |
 |---|---|
-| No Task Whiteboard entry in Codex | Quit the app fully (⌘Q) and reopen it |
-| Missing in some Antigravity conversations | Those conversations run on another computer, which cannot reach this Mac |
+| No Task Whiteboard entry in Codex | Quit the app fully (⌘Q, or **Quit** from its tray icon on Windows) and reopen it |
+| Missing in some Antigravity conversations | Those conversations run on another computer, which cannot reach this one |
 | The board cannot connect | Open Cindy and check that Task Whiteboard is enabled on the Plugins page |
 | `Install.command` is blocked | In Terminal, go to the extracted folder and run `sh scripts/install.sh install` |
+| `Install.cmd` shows a Windows warning | Choose **More info**, then **Run anyway** |
 | Node.js is not found | Install Node.js 18 or later, then run the installer again |
 
 ## Wrong or empty board
@@ -39,6 +42,7 @@ If Cindy and another client show different project boards, compare the folder pa
 | `NOT_AUTHORIZED` | This client is not allowed on this project | Open the board there and allow it, or use [Terminal](permissions.md#from-the-terminal) |
 | `PROJECT_GRANT_REQUIRED` | A Cindy companion needs your permission | Click **Allow** on the board |
 | `KEY_MISSING` | The connector is not set up | Run the installer again |
+| `INVALID_PROJECT` | The path is a whole drive or a network share | Use a folder on a local drive |
 | `SOCKET_UNAVAILABLE` | Cindy is closed or the plugin is off | Open Cindy and enable the plugin |
 
 ## Files
@@ -49,4 +53,4 @@ If Cindy and another client show different project boards, compare the folder pa
 
 ## Reporting a problem
 
-Include your macOS, Cindy and Task Whiteboard versions, which client you used, what you did and any error code. Remove private board content, file paths and everything in `~/.cindy-whiteboard`. Report security problems as described in [Security](../SECURITY.md).
+Include your macOS or Windows, Cindy and Task Whiteboard versions, which client you used, what you did and any error code. Remove private board content, file paths and everything in `~/.cindy-whiteboard`. Report security problems as described in [Security](../SECURITY.md).

@@ -1242,7 +1242,7 @@ test('M2 workdir key is stable across trailing slashes and preserves the root ha
 });
 
 test('M2 agent schemas have no union types and all three startup tools fit within 4 KiB each', () => {
-  assert.equal(manifest.version, '0.20.0');
+  assert.equal(manifest.version, '0.21.0');
   const startup = manifest.tools.filter(tool => tool.exposure === 'startup');
   assert.deepEqual(startup.map(tool => tool.name), ['board_read', 'board_write', 'board_comment_reply']);
   for (const tool of startup) assert.ok(Buffer.byteLength(JSON.stringify(tool.parameters)) <= 4096, tool.name);

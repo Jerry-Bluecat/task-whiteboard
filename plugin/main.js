@@ -1451,6 +1451,14 @@ function sha256(bytes) {
   return digest;
 }
 
+// Windows 上 Cindy 记的任务文件夹是 C:/a/b（正斜杠）。同一个文件夹别的写法（反斜杠、小写盘符、\\\\?\\ 前缀）都换成这一种，免得落到另一块板
+const WIN_DIR = /^(?:[A-Za-z]:[\\/]|\\\\)/;
+function cleanDir(dir) {
+  if (!WIN_DIR.test(dir)) return dir.replace(/\/+$/, '') || '/';
+  const at = dir.replace(/^\\\\\?\\(UNC\\)?/i, (_, unc) => (unc ? '\\\\' : '')).replace(/\\/g, '/').replace(/\/+$/, '');
+  return at[1] === ':' ? at[0].toUpperCase() + (at.length === 2 ? ':/' : at.slice(1)) : at;
+}
+
 async function boardKeyFor(context) {
   // 用同步算法：异步的 crypto.subtle 先算完的先排队，几乎同时来的两次操作会颠倒先后
   // 0.16.0 对话专用板：board_chat 只由 selectBoard（Cindy 任务）和 appTool（外部对话）填，宿主给的上下文里没有这一项
@@ -4376,7 +4384,7 @@ function createBoardBackend(host, options = {}) {
       const [row] = await query({ dbPath: CHOICE_DB }, 'SELECT board, agent FROM task_board WHERE session = ?', [session]);
       // 读库期间可能刚换过：以那次为准
       if (!taskStates.has(session)) {
-        const known = value => (['chat', 'project'].includes(value) || (typeof value === 'string' && value.startsWith(`${AWAY}/`)) ? value : null);
+        const known = value => (['chat', 'project'].includes(value) || (typeof value === 'string' && value.startsWith(AWAY) && extProject(awayOf(value))) ? value : null);
         taskStates.set(session, { board: known(row?.board), agent: known(row?.agent) });
       }
     }
@@ -4477,7 +4485,7 @@ function createBoardBackend(host, options = {}) {
   // 点名要打开哪个项目：返回 ref，或说清为什么不行
   async function projectRef(tool, context, given, page) {
     const refuse = ({ errorCode, project: dir }) => ({ fail: { ok: false, errorCode, project: dir, where: projectLabel(dir) } });
-    const project = typeof given === 'string' ? extProject(given.replace(/(?<=.)\/+$/, '')) : null;
+    const project = typeof given === 'string' && given ? extProject(cleanDir(given)) : null;
     if (!project) return { fail: argFailure('INVALID_ARGS', 'project', '项目文件夹的绝对路径') };
     if (project === homeOf(context)) return { ref: 'project' };
     if (!isBot(context) || BOT_HOME.test(project)) return refuse({ errorCode: 'PROJECT_NOT_ALLOWED', project });
@@ -11663,7 +11671,9 @@ function createBoardBackend(host, options = {}) {
     throw Object.assign(new Error('白板资料库操作失败'), { code: batch.errorCode });
   }
 
-  async function handle({ tool, args: raw = {}, callId }) {
+  async function handle({ tool, args: given = {}, callId }) {
+    const dir = given.session_context?.workdir;
+    const raw = typeof dir === 'string' && WIN_DIR.test(dir) ? { ...given, session_context: { ...given.session_context, workdir: cleanDir(dir) } } : given;
     const session = raw.session_context?.session_id;
     if (typeof session !== 'string' || session.length === 0) return failure('TASK_CONTEXT_REQUIRED');
     // 嵌在对话里的卡，Cindy 不告诉它是哪个对话：打开时传空的，这里告诉它；之后照样每次核对
@@ -11859,8 +11869,13 @@ function createBoardBackend(host, options = {}) {
   // 规范绝对路径：以 / 开头，没有 .、..、空段和结尾斜线（根目录除外），不含控制字符；不做 realpath，原样按字符串定板
   // 只认 NFC 写法：同一目录换一种 Unicode 写法会算出另一块板，借此绕开原板的授权与写保护，一律拒
   function extProject(project) {
-    if (typeof project !== 'string' || project.length < 1 || project.length > 4096 || !project.startsWith('/')) return null;
+    if (typeof project !== 'string' || project.length < 1 || project.length > 4096) return null;
     if (project.normalize('NFC') !== project) return null;
+    // Windows：C:/a/b；盘符根和 //服务器/共享 不收。段里不能有 Windows 不许的字符，也不能以点或空格结尾（系统会悄悄去掉，变成另一个写法）
+    if (/^[A-Z]:\/[^/]/.test(project)) {
+      return project.slice(3).split('/').every(seg => seg !== '' && !/[<>:"\\|?*\u0000-\u001f\u007f]|[. ]$/.test(seg)) ? project : null;
+    }
+    if (!project.startsWith('/')) return null;
     if (/[\u0000-\u001f\u007f]/.test(project)) return null;
     if (project === '/') return project;
     if (project.endsWith('/')) return null;

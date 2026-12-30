@@ -43,10 +43,10 @@ Use the exact absolute path that Cindy uses for the project, without a slash at 
 
 For a narrower setup, `ro` and `rw` limit a client to plain text blocks. They work only with the connector's `--text-only` mode, described in the [connector guide](../bridge/daily/README.md).
 
-## Files on your Mac
+## Files on your computer
 
 - File cards stay inside the current project folder. Hidden files and symbolic links are refused.
-- **Open original** opens documents, images, audio, video and web pages in the default app. Scripts and programs are only selected in Finder.
+- **Open original** opens documents, images, audio, video and web pages in the default app. Scripts and programs are only selected in Finder or File Explorer.
 - `docs/board.md` is replaced only when the plugin wrote it. If you already have your own file there, the copy goes to `docs/board.whiteboard.md`.
 
 ## Sharing

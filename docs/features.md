@@ -69,4 +69,4 @@ A file card shows a preview of a file in the project. **View** reads the latest 
 | Elements on a board | 800 |
 | Agent-drawn blocks on a board | 40 |
 | Image size | 10 MB (PNG, JPEG, WebP or GIF) |
-| Tested system | macOS only |
+| Tested systems | macOS. On Windows, automated tests only |

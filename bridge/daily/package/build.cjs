@@ -16,6 +16,7 @@ copy('bridge/daily/package/scripts', 'scripts');
 copy('bridge/daily/package/logo.svg', 'assets/logo.svg');
 fs.copyFileSync(cindy, path.join(out, `assets/task-whiteboard-${version}.cindy`));
 copy('bridge/daily/package/Install.command', 'Install.command');
+copy('bridge/daily/package/Install.cmd', 'Install.cmd');
 for (const id of ['product-launch','system-architecture','growth-analytics','decision-making','research','agent-collaboration']) {
   copy('assets/' + id + '.png', 'guide/images/' + id + '.png');
 }

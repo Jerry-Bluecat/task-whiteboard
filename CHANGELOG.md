@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.21.0
+
+### Added
+
+- Windows support for file cards, **Open original**, companions working on a project board, and the Codex and Antigravity connector.
+- A Windows package with `Install.cmd`.
+- Shortcut hints show Ctrl and Shift on Windows.
+
+### Known limits
+
+- Automated tests run on Windows. The plugin has not been tried in Cindy on a Windows PC yet.
+- Projects on network shares (`\\server\share`) cannot be used by companions, Codex or Antigravity.
+
 ## 0.20.0
 
 ### Added
