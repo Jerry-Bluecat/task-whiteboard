@@ -173,7 +173,7 @@ test('M11.1 R01: cold empty board creates no DB; legacy v2 board creates no resu
     }
 
     assert.ok(m.telemetry.statCalls.length > 0, 'cold start read must probe via library stat first');
-    assert.equal(m.telemetry.dbOpenCalls.filter(call => !JSON.stringify(call).includes('task-boards.sqlite')).length, 0, 'cold empty board MUST NOT open or create a sqlite DB');
+    assert.equal(m.telemetry.dbOpenCalls.length, 0, 'cold empty board MUST NOT open or create a sqlite DB');
     assert.equal(m.telemetry.dbMigrateCalls.length, 0, 'cold empty board MUST NOT run db.migrate');
     assert.equal(m.telemetry.dbWriteSqls.length, 0, 'cold empty board MUST execute zero write SQL');
   }

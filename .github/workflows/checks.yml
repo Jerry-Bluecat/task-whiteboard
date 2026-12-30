@@ -8,6 +8,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-latest, windows-latest]
+        suite: [board, connector]
+        include:
+          - { os: windows-latest, suite: plain }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -21,9 +24,10 @@ jobs:
         with:
           node-version: 24
       - name: Board tests
+        if: matrix.suite == 'board'
         run: node -r ./tools/win-test-env.cjs --test --test-concurrency=1 plugin/test/*.test.cjs
       - name: Connector tests
-        if: always()
+        if: matrix.suite == 'connector'
         timeout-minutes: 8
         run: |
           failed=0
@@ -35,9 +39,9 @@ jobs:
           done
           exit $failed
       - name: Windows tests without the test adapter
-        if: always() && runner.os == 'Windows'
+        if: matrix.suite == 'plain'
         timeout-minutes: 4
         run: node --test --test-timeout=60000 bridge/daily/test/windows.test.cjs plugin/test/windows-paths.test.cjs
       - name: Validate public files
-        if: always()
+        if: matrix.suite == 'board'
         run: node tools/check-release.cjs

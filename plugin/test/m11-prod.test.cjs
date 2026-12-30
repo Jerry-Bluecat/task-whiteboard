@@ -868,7 +868,7 @@ test('M11.4 legacy boards: page list creates nothing, legacy writes and reads ar
   // 还没有库：list 不建库
   const empty = await env.page(iso, 'sess-legacy', 'list');
   assert.deepEqual([empty.ok, empty.items], [true, []]);
-  assert.equal(env.m.telemetry.dbOpenCalls.filter(call => !JSON.stringify(call).includes('task-boards.sqlite')).length, 0, 'list on absent board does not open/create a DB');
+  assert.equal(env.m.telemetry.dbOpenCalls.length, 0, 'list on absent board does not open/create a DB');
   const board = await env.m.initManagedBoard(env.humanRunner, ctx);
   env.m.resetTelemetry();
   const list = await env.page(iso, 'sess-legacy', 'list');

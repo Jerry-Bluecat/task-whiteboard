@@ -53,6 +53,8 @@ function createM11Host(t) {
     library: {
       value: async request => {
         const op = request?.op;
+        // 只数白板库。task-boards.sqlite 记的是「哪个任务看哪块、Windows 文件夹的写法」，读板时也会用到
+        if (request?.dbPath === 'task-boards.sqlite') return raw.library(request);
         if (op === 'stat') {
           telemetry.statCalls.push(request.path);
           if (typeof request.path === 'string' && openedDbPaths.has(request.path)) {
