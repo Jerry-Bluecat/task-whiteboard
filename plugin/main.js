@@ -3121,7 +3121,7 @@ function splitMarks({ ideas, splits, modules, olds }) {
     const shown = group.filter((idea, i) => used.includes(idea) || (i === 0 && used.length < MAX_TAIL_SECTIONS));
     let y = 0;
     const tail = shown.map((idea, i) => {
-      const section = { idea: idea.key, name: idea.name, why: idea.why, y, h: 0, ...(i === 0 && group.length > shown.length ? { more: group.length - shown.length } : {}) };
+      const section = { idea: idea.key, name: idea.name, why: idea.why, y, h: 0, ...(i === 0 && group.length > shown.length ? { more: group.length - shown.length, moreIds: group.filter(other => !shown.includes(other)).map(other => other.key) } : {}) };
       let at = y + 12 + 38 + 38;
       const rows = new Map();
       const old = olds.get(idea.key);
@@ -3184,8 +3184,8 @@ function threadExtras(source) {
       return { key: key(item.key, at), ...count(item, 'up', at), ...count(item, 'down', at),
         ...(item.from === undefined ? {} : { from: { key: key(item.from.key, at), ...text(item.from, 'title', true, at), ...text(item.from, 'text', false, at) } }),
         ...some(item, 'tail', MAX_TAIL_SECTIONS + 1, (part, field) => {
-          moduleObject(part, field, ['idea', 'name', 'why', 'y', 'h', 'more', 'used', 'cut', 'rest']);
-          return { idea: key(part.idea, field), ...text(part, 'name', true, field), ...text(part, 'why', true, field), y: num(part.y, field), h: num(part.h, field), ...count(part, 'more', field),
+          moduleObject(part, field, ['idea', 'name', 'why', 'y', 'h', 'more', 'moreIds', 'used', 'cut', 'rest']);
+          return { idea: key(part.idea, field), ...text(part, 'name', true, field), ...text(part, 'why', true, field), y: num(part.y, field), h: num(part.h, field), ...count(part, 'more', field), ...some(part, 'moreIds', MAX_IDEAS, key, field),
             ...some(part, 'used', MAX_COLUMN_MODULES, (row, spot) => {
               moduleObject(row, spot, ['text', 'to', 'n', 'y']);
               return { ...text(row, 'text', true, spot), ...text(row, 'to', true, spot), ...count(row, 'n', spot), y: num(row.y, spot) };

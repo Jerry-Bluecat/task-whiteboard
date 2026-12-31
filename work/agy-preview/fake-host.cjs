@@ -408,7 +408,7 @@ function createFakeHost() {
       }
     },
     // 测试用：把板上某个元素改成旧版存下的样子
-plant(id, data) {
+    plant(id, data) {
       for (const db of databases.values()) {
         if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'board_docs'").get()) continue;
         db.prepare("UPDATE board_changes SET data = ? WHERE seq = (SELECT MAX(seq) FROM board_changes WHERE collection = 'elements' AND doc_id = ?)").run(JSON.stringify(data), id);

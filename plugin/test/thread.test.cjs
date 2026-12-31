@@ -105,6 +105,8 @@ test('旧版贴在自己模块下；留下的那句连线到新模块，不要�
   const { marks, links, graph, splits } = all.get('__thread').data.content;
   assert.deepEqual([graph, splits[0].name], [{ v: 2, total: 2, loose: 0 }, work.title]);
   const [tail] = marks.find(mark => mark.key === 'story').tail;
+  assert.equal(tail.moreIds?.length, 1, '更早的是哪条要写明');
+  assert.ok(!tail.moreIds.includes(tail.idea));
   assert.deepEqual([tail.name, tail.why, tail.more, tail.used.map(row => [row.text, row.to]), tail.cut], ['加热点依据', '按之前的故事做就行', 1, [['Kim：“Get up and work”', '1 Kim']], ['Paris：“I invented getting paid to party”', '约朋友像谈生意']]);
   assert.deepEqual(marks.find(mark => mark.key === 'work').from, { key: 'story', title: tried.title, text: 'Get up and work' });
   assert.deepEqual(links, [{ from: 'story', y: tail.used[0].y, to: 'work' }]);

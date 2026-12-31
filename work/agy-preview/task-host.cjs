@@ -53,11 +53,13 @@ addEventListener('message',async e=>{const m=e.data; if(e.source!==f.contentWind
     if (req.url === '/board') return send(fs.readFileSync(path.join(ROOT, 'plugin/ui/board.html'), 'utf8').replace('<head>', () => '<head>' + MAP), 'text/html');
     if (req.url === '/mock-ext-apps.mjs') return send(fs.readFileSync(path.join(__dirname, 'mock-ext-apps.mjs')), 'text/javascript');
     if (req.url === '/mock-composer.mjs') return send('export const addTextToComposer=async()=>({});export const addToComposer=async()=>({});', 'text/javascript');
-    if (!['/call', '/ctl', '/say'].includes(req.url)) return send(HOST, 'text/html');
+    if (!['/call', '/ctl', '/say', '/plant', '/load'].includes(req.url)) return send(HOST, 'text/html');
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     if (req.url === '/ctl') { Object.assign(ctl, JSON.parse(Buffer.concat(chunks))); return send('{}'); }
     if (req.url === '/say') { const { task, text, extra } = JSON.parse(Buffer.concat(chunks)); host.say(task, text, extra); return send('{"ok":true}'); }
+    if (req.url === '/plant') { const { id, data } = JSON.parse(Buffer.concat(chunks)); host.plant(id, data); return send('{"ok":true}'); }
+    if (req.url === '/load') { host.load(JSON.parse(Buffer.concat(chunks))); return send('{"ok":true}'); }
     const { task, tool, args = {}, caller } = JSON.parse(Buffer.concat(chunks));
     const errors = validateToolArgs(tool, args);
     if (errors?.length || !callerAllowed(tool, caller === 'model' ? 'model' : 'app')) return send(JSON.stringify(schemaRejection?.(tool, errors) ?? { isError: true, structuredContent: { ok: false, errorCode: 'SCHEMA', errors } }));
