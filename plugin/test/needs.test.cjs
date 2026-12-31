@@ -211,6 +211,9 @@ test('板上平时只画归总：条数再多也不变高，字不压字；没�
       }
       assert.deepEqual([graph.total, graph.open + graph.rules + graph.done, graph.late], [count, count, 0]);
       assert.deepEqual(M.needsGraph(items, undefined, inner).blocks.map(block => block.kind), ['none']);
+      // 都收尾了：收成一行，还要问的留着
+      const closed = items.map(item => ({ ...item, state: 'done', why: '看过' }));
+      assert.deepEqual(M.needsGraph(closed, { text: long(130), better: long(70), ask: long(50), at: 1 }, inner).blocks.map(block => block.kind), ['none', 'ask']);
       return graph.h;
     });
     assert.equal(heights[0], heights[1]);

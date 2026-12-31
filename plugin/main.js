@@ -3222,10 +3222,10 @@ function needsGraph(items, sum, inner) {
   let y = 0;
   const wide = Math.min(inner, 3300);
   const put = (kind, x, w, h, gap) => { y += blocks.length ? gap : 0; blocks.push({ kind, x, y, w, h }); y += h; };
-  if (sum) {
-    put('text', 0, wide, 68 * moduleLines(sum.text, 44, wide), 0);
-    for (const kind of ['better', 'ask']) if (sum[kind]) put(kind, NEED_LABEL_W, wide - NEED_LABEL_W, 56 * moduleLines(sum[kind], 38, wide - NEED_LABEL_W), 22);
-  } else put('none', 0, wide, 68, 0);
+  // 都收尾了就不再复述，只留一行和还要问的
+  const live = items.some(item => ['open', 'rule'].includes(item.state));
+  if (sum && live) put('text', 0, wide, 68 * moduleLines(sum.text, 44, wide), 0); else put('none', 0, wide, 68, 0);
+  for (const kind of live ? ['better', 'ask'] : ['ask']) if (sum?.[kind]) put(kind, NEED_LABEL_W, wide - NEED_LABEL_W, 56 * moduleLines(sum[kind], 38, wide - NEED_LABEL_W), 22);
   const count = state => items.filter(item => item.state === state).length;
   return { w: inner, h: y, blocks, total: items.length, open: count('open'), rules: count('rule'), done: count('done'), dropped: count('dropped'), late: needsLate(items, sum) };
 }

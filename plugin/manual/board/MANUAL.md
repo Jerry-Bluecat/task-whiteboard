@@ -90,7 +90,7 @@ Afterward, send only the module that changed, with the same `key`. Do not redraw
 
 **Several deliverables at once?** Show in one table what comes first, what each depends on and why. When the user adds one, re-rank everything unfinished instead of adding it at the end (see "Several deliverables" in `references/modules.md`).
 
-**Record every requirement.** In Cindy, `board_open` and `board_read` hand you what the user said in this conversation and you have not sorted yet (`words`). Sort it with `needs` and `notNeeds` in `board_draw`; until then nothing else can be written. When a requirement changes, update its entry. The user does not read the list: in the same call, digest it in `summary`, one paragraph on what they want as a whole, plus a better way if you see one. Before you say the work is done, check the list one by one (see "Requirements" in `references/modules.md`).
+**Record every requirement.** In Cindy, `board_open` and `board_read` hand you what the user said in this conversation and you have not sorted yet (`words`). Sort it with `needs` and `notNeeds` in `board_draw`; until then nothing else can be written. When a requirement changes, update its entry. The user does not read the list: once several are open, digest them in `summary` in the same call, one paragraph on what they want as a whole, plus a better way if you see one. Before you say the work is done, check the list one by one (see "Requirements" in `references/modules.md`).
 
 ## Changing other elements: the full steps
 
