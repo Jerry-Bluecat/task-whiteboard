@@ -4833,21 +4833,23 @@ function createBoardBackend(host, options = {}) {
     const [images, files] = [content.images, content.files].map(list => Array.isArray(list) ? list.length : 0);
     return [text, images ? `（附图 ${images} 张）` : '', files ? `（附件 ${files} 个）` : ''].filter(Boolean).join(' ');
   };
-  // 从新到旧翻页，翻到整页都见过为止；第一次只取最近的一页
+  // 从新到旧翻页，翻到整页都见过、或到了记下的最早一句为止；第一次只取最近的一页
   async function pullWords(session) {
     if (typeof host.host?.call !== 'function') return false;
     await openWords();
     const rows = await query({ dbPath: CHOICE_DB }, 'SELECT id, n, text, sorted, board FROM words WHERE session = ?', [session]);
     const known = new Set(rows.map(row => row.id));
+    const first = rows.find(row => row.n === 1)?.id;
     const fresh = [];
     let cursor;
     for (let page = 0; page < 25; page += 1) {
       const got = await host.host.call('cindy_helper', 'get_chat_history', { session_ids: [session], roles: ['user'], order: 'desc', limit: WORDS_FIRST, ...(cursor ? { cursor } : {}) });
       const body = JSON.parse(got?.content?.find(item => item.type === 'text')?.text ?? 'null');
       if (got?.isError || !Array.isArray(body?.messages)) throw new Error('读不到对话消息');
-      const unseen = body.messages.filter(item => typeof item?.id === 'string' && !known.has(item.id));
+      const end = body.messages.findIndex(item => item?.id === first);
+      const unseen = (end < 0 ? body.messages : body.messages.slice(0, end)).filter(item => typeof item?.id === 'string' && !known.has(item.id));
       for (const item of unseen) { known.add(item.id); fresh.push(item); }
-      if (!body.hasMore || !body.nextCursor || (rows.length ? !unseen.length : fresh.length >= WORDS_FIRST)) break;
+      if (end >= 0 || !body.hasMore || !body.nextCursor || (rows.length ? !unseen.length : fresh.length >= WORDS_FIRST)) break;
       cursor = body.nextCursor;
     }
     if (!fresh.length) return true;
