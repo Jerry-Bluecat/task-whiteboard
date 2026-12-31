@@ -73,6 +73,8 @@
   --mod-zone-plain-bd: rgba(11, 20, 36, 0.06);
   --mod-zone-focus: #eef4ff;
   --mod-zone-focus-bd: rgba(0, 48, 184, 0.12);
+  --thread-off: #aab2c0;
+  --thread-cross: #7b8494;
   --mod-zone-case: #fef7e6;
   --mod-zone-case-bd: rgba(212, 166, 48, 0.24);
   --mod-case-accent: #b87a00;
@@ -131,6 +133,8 @@
   --mod-zone-plain-bd: rgba(255, 255, 255, 0.07);
   --mod-zone-focus: #172338;
   --mod-zone-focus-bd: rgba(126, 166, 255, 0.18);
+  --thread-off: #667085;
+  --thread-cross: #8c96a8;
   --mod-zone-case: #2a2314;
   --mod-zone-case-bd: rgba(236, 199, 102, 0.24);
   --mod-case-accent: #f0b849;
@@ -6638,6 +6642,480 @@ img.wb-file-thumb {
   width: 100%;
 }
 
+/* ==== 0.22.0 Idea Trail (Thread Module), Popover & History Preview ==== */
+.wb-module.kind-thread.is-wide {
+  padding: 28px 36px 36px 36px;
+  border-radius: 16px;
+  background: var(--mod-zone-plain);
+  box-shadow: inset 0 0 0 1px var(--mod-zone-plain-bd);
+  color: var(--mod-tx);
+}
+.wb-thread-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  min-height: 60px;
+  margin-bottom: 28px;
+}
+.wb-thread-head .wb-mod-title {
+  margin: 0;
+  font-size: 48px;
+  line-height: 60px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--mod-tx);
+  white-space: nowrap;
+}
+.wb-thread-key {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px 48px;
+  font-size: 32px;
+  line-height: 44px;
+  color: var(--mod-t2);
+}
+.wb-thread-key-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  white-space: nowrap;
+}
+.wb-thread-empty {
+  font-size: 32px;
+  line-height: 44px;
+  color: var(--mod-t3);
+  padding: 8px 0 4px;
+}
+.wb-thread-stage {
+  position: relative;
+  user-select: none;
+}
+.wb-thread-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.wb-thread-tm {
+  position: absolute;
+  top: 0;
+  font-size: 32px;
+  line-height: 40px;
+  color: var(--mod-t3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.wb-thread-dot {
+  position: absolute;
+  width: 68px;
+  height: 68px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+}
+.wb-thread-dot:focus-visible,
+.wb-thread-node:focus-visible {
+  outline: 6px solid var(--wb-accent);
+  outline-offset: 6px;
+}
+.wb-thread-node {
+  position: absolute;
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  font-family: inherit;
+  color: var(--mod-tx);
+  cursor: pointer;
+  white-space: nowrap;
+  border-radius: 12px;
+}
+.wb-thread-node b {
+  display: block;
+  font-size: 40px;
+  line-height: 50px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.wb-thread-node i {
+  display: block;
+  font-style: normal;
+  font-size: 32px;
+  line-height: 42px;
+  color: var(--mod-t2);
+}
+.wb-thread-node.is-now b {
+  font-weight: 700;
+}
+.wb-thread-node.is-dead b {
+  font-weight: 500;
+  color: var(--mod-t2);
+}
+.wb-thread-node.is-ask {
+  background: var(--mod-amber);
+  box-shadow: 0 0 0 2px var(--mod-amber-ln);
+  color: var(--mod-amber-tx);
+  padding: 10px 24px;
+}
+.wb-thread-node.is-ask i {
+  color: inherit;
+}
+.wb-thread-node:hover b {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 8px;
+}
+
+/* Idea trail detail popover (fixed in viewport) */
+#thread-popover {
+  position: fixed;
+  z-index: 68;
+  width: 440px;
+  max-width: calc(100vw - 24px);
+  max-height: min(580px, calc(100vh - 24px));
+  overflow-y: auto;
+  overflow-x: hidden;
+  box-sizing: border-box;
+  background: var(--wb-surface);
+  color: var(--mod-tx);
+  border-radius: 14px;
+  box-shadow: 0 12px 40px rgba(20, 28, 46, 0.24), 0 0 0 1px var(--wb-border);
+  padding: 16px 18px 14px;
+  font-size: 14px;
+  line-height: 22px;
+}
+#thread-popover[hidden] {
+  display: none;
+}
+.tp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.tp-head-main {
+  min-width: 0;
+  flex: 1;
+}
+.tp-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: none;
+  padding: 2px 6px 2px 0;
+  margin: 0 0 4px;
+  color: var(--wb-accent);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.tp-back:hover {
+  text-decoration: underline;
+}
+.tp-title {
+  margin: 0;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 700;
+  color: var(--mod-tx);
+  overflow-wrap: anywhere;
+}
+.tp-close {
+  border: 0;
+  background: none;
+  font-size: 20px;
+  line-height: 24px;
+  width: 28px;
+  height: 28px;
+  margin: -2px -6px 0 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  color: var(--mod-t2);
+  border-radius: 6px;
+}
+.tp-close:hover {
+  background: var(--mod-fill);
+  color: var(--mod-tx);
+}
+.tp-meta {
+  color: var(--mod-t2);
+  font-size: 12.5px;
+  line-height: 19px;
+  margin: 3px 0 10px;
+  font-variant-numeric: tabular-nums;
+}
+.tp-path {
+  color: var(--mod-t3);
+  font-size: 12px;
+  line-height: 18px;
+  margin: -6px 0 10px;
+  overflow-wrap: anywhere;
+}
+.tp-why {
+  background: var(--mod-fill);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.tp-why b {
+  display: block;
+  font-size: 12.5px;
+  margin-bottom: 2px;
+  color: var(--mod-tx);
+}
+.tp-why small {
+  display: block;
+  margin-top: 3px;
+  color: var(--mod-t3);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.tp-more-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.tp-more-item {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--mod-ln);
+  background: var(--mod-fill);
+  color: var(--mod-tx);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.tp-more-item:hover {
+  border-color: var(--wb-accent);
+  background: var(--wb-hover);
+}
+.tp-more-item b {
+  display: block;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.tp-more-item span {
+  display: block;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--mod-t2);
+  margin-top: 2px;
+}
+.tp-inside {
+  border-top: 1px solid var(--mod-ln);
+  padding: 10px 0 4px;
+  margin-bottom: 8px;
+}
+.tp-inside-head {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mod-t2);
+  margin-bottom: 6px;
+}
+.tp-inside ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tp-inside li {
+  font-size: 13px;
+  line-height: 19px;
+}
+.tp-inside li b {
+  font-weight: 600;
+  color: var(--mod-tx);
+}
+.tp-inside li span {
+  color: var(--mod-t2);
+  margin-left: 6px;
+}
+.tp-refs {
+  border-top: 1px solid var(--mod-ln);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tp-ref-empty {
+  border-top: 1px solid var(--mod-ln);
+  padding: 12px 0 6px;
+  font-size: 13px;
+  color: var(--mod-t3);
+}
+.tp-ref-viewport {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid var(--mod-ln);
+  background: var(--mod-card);
+}
+.tp-ref-inner {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 800px;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.tp-ref-inner .wb-module {
+  position: static;
+  transform: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  width: 800px !important;
+  min-height: 0 !important;
+}
+.tp-live-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.tp-live-btn {
+  border: 1px solid var(--mod-ln);
+  background: var(--mod-fill);
+  color: var(--mod-tx);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.tp-live-btn:hover {
+  border-color: var(--wb-accent);
+  color: var(--wb-accent);
+}
+.tp-foot {
+  border-top: 1px solid var(--mod-ln);
+  margin-top: 12px;
+  padding-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: var(--mod-t2);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.tp-comment-btn {
+  border: 1px solid var(--wb-border);
+  background: var(--wb-surface);
+  color: var(--mod-tx);
+  border-radius: 7px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tp-comment-btn:hover {
+  border-color: var(--wb-accent);
+  color: var(--wb-accent);
+  background: var(--wb-hover);
+}
+.tp-loading,
+.tp-err {
+  padding: 14px 0 8px;
+  font-size: 13px;
+  color: var(--mod-t2);
+}
+.tp-err {
+  color: var(--wb-danger);
+}
+
+/* Module version switcher in action bar + old-version preview card */
+.fb-ver-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-variant-numeric: tabular-nums;
+}
+.fb-ver-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--wb-fg);
+  padding: 0 4px;
+  white-space: nowrap;
+  user-select: none;
+}
+.fb-ver-label.is-old {
+  color: var(--wb-accent);
+  font-weight: 600;
+}
+.fb-ver-btn {
+  min-width: 24px !important;
+  padding: 0 5px !important;
+  justify-content: center;
+}
+.fb-ver-btn:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+.wb-module.is-old {
+  z-index: 30 !important;
+  background: var(--mod-card) !important;
+  color: var(--mod-tx) !important;
+  box-shadow: 0 0 0 1px var(--mod-ln), var(--mod-card-shadow) !important;
+}
+.wb-module.is-old .wb-mod-title,
+.wb-module.is-old .wb-mod-decide-kicker,
+.wb-module.is-old .wb-mod-decide-text,
+.wb-module.is-old .wb-mod-opt,
+.wb-module.is-old .wb-mod-opt * {
+  color: var(--mod-tx) !important;
+}
+.wb-module.is-old .wb-mod-opt {
+  background: var(--mod-fill) !important;
+  border-color: var(--mod-ln) !important;
+}
+.wb-module.is-old .wb-mod-opt-rec {
+  background: var(--mod-fill) !important;
+  color: var(--mod-t2) !important;
+  box-shadow: inset 0 0 0 1px var(--mod-ln);
+}
+.wb-mod-old-badge {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  z-index: 4;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--mod-fill);
+  box-shadow: inset 0 0 0 1px var(--mod-ln);
+  color: var(--mod-t2);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
 /* Wide Timeline / Steps horizontal track */
 .wb-mod-wide-row {
   display: grid;
@@ -7257,6 +7735,9 @@ img.wb-file-thumb {
         <button id="share-send" class="c-btn primary" type="button" data-i18n="common.send">Send</button>
       </div>
     </div>
+
+    <!-- 0.22.0 Idea trail popover -->
+    <section id="thread-popover" hidden role="dialog" aria-modal="false" aria-label="Idea details" data-i18n-aria="thread.popoverAria" tabindex="-1"></section>
 
     <!-- Desktop floating bar, popover, comment panel & global comment list -->
     <div id="a-float-bar" hidden></div>
@@ -7988,6 +8469,7 @@ const STATIC_I18N = {
   "toolbar.aria": ["Whiteboard tools", "白板工具"],
   "progress.candAria": ["Select current progress record", "选择当前进度记录"],
   "zoom.aria": ["Zoom options", "缩放选项"],
+  "thread.popoverAria": ["Idea details", "想法详情"],
 };
 
 function applyStaticI18n() {
@@ -8676,7 +9158,29 @@ const ZH_EN = {
   "正在导入旧画布": "is importing a legacy canvas",
   "有评论写了一半": "has an unfinished comment draft",
   "有分享还没发出去": "has an unsent share draft",
-  "有要发给 agent 的话写了一半": "has an unsent message to the agent"
+  "有要发给 agent 的话写了一半": "has an unsent message to the agent",
+  "思路线": "Idea trail",
+  "现在走的": "Active",
+  "放弃的": "Dropped",
+  "点任意一条，看当时的内容": "Click any item to view its snapshot",
+  "没有在走的问题": "No open questions",
+  "为什么放弃": "Why dropped",
+  "当时没有留下内容": "No content was saved when this was dropped.",
+  "想捡回来，在这条上写评论发给 agent。": "To bring this back, leave a comment here for the agent.",
+  "评论这条": "Comment on this",
+  "看现在这块": "View current block",
+  "返回列表": "Back to list",
+  "翻看这一块以前的版本": "Browse earlier versions of this block",
+  "上一版": "Previous version",
+  "下一版": "Next version",
+  "回到现在": "Back to current",
+  "正在读取…": "Loading…",
+  "读不到这条的记录": "Could not load this idea's history.",
+  "已放弃": "Dropped",
+  "等你定": "Waiting for you",
+  "已定完": "Settled",
+  "说明": "Note",
+  "来自": "From"
 };
 const tr = (zh) => (Object.prototype.hasOwnProperty.call(ZH_EN, zh) ? wbKeys(wbI18n.lang === "zh" ? zh : ZH_EN[zh]) : zh);
 globalThis._wbTr = tr;
@@ -12043,6 +12547,7 @@ function pushAside(area, box, others) {
     chart: "图表",
     image: "图片",
     flow: "流程图",
+    thread: "思路线",
   };
 
   function getModuleKindLabel(kind) {
@@ -12053,6 +12558,7 @@ function pushAside(area, box, others) {
 
   function getModuleTitleText(data) {
     const t = data?.content && typeof data.content.title === "string" ? data.content.title.trim() : "";
+    if (data?.kind === "thread" && (!t || t === MODULE_KIND_LABELS.thread)) return tr("思路线");
     return t;
   }
 
@@ -12212,8 +12718,11 @@ function pushAside(area, box, others) {
     if (Array.isArray(c.points)) {
       for (const pt of c.points) { push(pt?.at); push(pt?.text); }
     }
+    if (Array.isArray(c.ideas)) {
+      for (const idea of c.ideas) { push(idea?.name); push(idea?.why); }
+    }
     if (c.graph && typeof c.graph === "object") {
-      if (Array.isArray(c.graph.nodes)) for (const n of c.graph.nodes) { push(n?.text); push(n?.ask); }
+      if (Array.isArray(c.graph.nodes)) for (const n of c.graph.nodes) { push(n?.text); push(n?.sub); push(n?.ask); }
       if (Array.isArray(c.graph.edges)) for (const e of c.graph.edges) push(e?.label);
     }
     return parts.join("\n");
@@ -15378,6 +15887,8 @@ function pushAside(area, box, others) {
         return typeof c.src === "string" && c.src.trim().length > 0 && typeof c.alt === "string";
       case "flow":
         return Boolean(c.graph && typeof c.graph === "object" && Array.isArray(c.graph.nodes) && Array.isArray(c.graph.edges) && Number.isFinite(c.graph.w) && Number.isFinite(c.graph.h));
+      case "thread":
+        return Boolean(c.graph && typeof c.graph === "object" && Array.isArray(c.graph.nodes) && Array.isArray(c.graph.lines) && Number.isFinite(Number(c.graph.w)) && Number.isFinite(Number(c.graph.h)));
       default:
         return false;
     }
@@ -16779,25 +17290,866 @@ function pushAside(area, box, others) {
     body.appendChild(msg);
   }
 
+  // ==== 0.22.0 Idea Trail (Thread Module), Detail Popover & Module History Preview ====
+  const threadPopoverEl = document.getElementById("thread-popover");
+  let threadPopoverState = null; // { docId, node, ideas, anchorEl, view: 'more'|'idea', selectedKey, reqId, loading, data, error }
+  let threadPopoverReqSeq = 0;
+
+  const moduleVersionsCache = new Map(); // docId -> { docVer, key, versions, loading, promise }
+  const moduleVersionSnapshotCache = new Map(); // `${key}@${seq}` -> { seq, at, data }
+  let moduleOldPreview = null; // { docId, key, index, total, seq, at, data }
+  let moduleHistoryReqSeq = 0;
+
+  function formatLocalShortTime(ms, { withYearIfOther = true } = {}) {
+    if (!Number.isFinite(ms)) return "";
+    const dt = new Date(ms);
+    if (Number.isNaN(dt.getTime())) return "";
+    const nowYear = new Date().getFullYear();
+    const y = dt.getFullYear();
+    const mm = String(dt.getMonth() + 1).padStart(2, "0");
+    const dd = String(dt.getDate()).padStart(2, "0");
+    const hh = String(dt.getHours()).padStart(2, "0");
+    const mi = String(dt.getMinutes()).padStart(2, "0");
+    const datePart = withYearIfOther && y !== nowYear ? `${y}-${mm}-${dd}` : `${mm}-${dd}`;
+    return `${datePart} ${hh}:${mi}`;
+  }
+
+  function computeThreadTimeHeaders(graph) {
+    const nodes = Array.isArray(graph?.nodes) ? graph.nodes : [];
+    if (!nodes.length) return [];
+    const hasNowCol = Number.isFinite(Number(graph.now)) && nodes.some((n) => n && (n.kind === "now" || n.kind === "ask"));
+    const nowX = Number(graph.now);
+    const leftNodes = nodes
+      .filter((n) => n && n.kind !== "now" && n.kind !== "ask" && Number.isFinite(Number(n.x)) && Number.isFinite(Number(n.at)))
+      .slice()
+      .sort((a, b) => Number(a.x) - Number(b.x) || Number(a.at) - Number(b.at));
+
+    const allAt = nodes.map((n) => Number(n?.at)).filter((v) => Number.isFinite(v));
+    const minAt = allAt.length ? Math.min(...allAt) : 0;
+    const maxAt = allAt.length ? Math.max(...allAt) : 0;
+    const shortSpan = (maxAt - minAt) <= 4 * 86400_000;
+    const crossYear = allAt.length > 0 && new Date(minAt).getFullYear() !== new Date(maxAt).getFullYear();
+
+    const headers = [];
+    let prevBucket = null;
+    let lastHeaderX = -Infinity;
+    let lastShownDate = null;
+
+    for (const n of leftNodes) {
+      const dt = new Date(Number(n.at));
+      if (Number.isNaN(dt.getTime())) continue;
+      const y = dt.getFullYear();
+      const mm = String(dt.getMonth() + 1).padStart(2, "0");
+      const dd = String(dt.getDate()).padStart(2, "0");
+      const dateKey = crossYear ? `${y}-${mm}-${dd}` : `${mm}-${dd}`;
+      let bucketKey = dateKey;
+      let label = dateKey;
+      if (shortSpan) {
+        const hr = dt.getHours();
+        const period = hr < 6 ? ["early", bi("Early", "凌晨")]
+          : hr < 12 ? ["am", bi("Morning", "上午")]
+          : hr < 18 ? ["pm", bi("Afternoon", "下午")]
+          : ["eve", bi("Evening", "晚上")];
+        bucketKey = `${dateKey}|${period[0]}`;
+        label = dateKey === lastShownDate ? period[1] : `${dateKey} ${period[1]}`;
+      }
+      if (bucketKey === prevBucket) continue;
+      prevBucket = bucketKey;
+      const nx = Number(n.x);
+      if (nx - lastHeaderX < 200) continue;
+      if (hasNowCol && nowX - nx < 200) continue;
+      headers.push({ x: nx, text: label, sep: headers.length > 0 });
+      lastHeaderX = nx;
+      lastShownDate = dateKey;
+    }
+
+    if (hasNowCol) {
+      headers.push({ x: nowX, text: bi("Now", "现在"), sep: headers.length > 0 || nowX > 60 });
+    }
+    return headers;
+  }
+
+  function makeThreadCrossSvg(parent, cx, cy) {
+    parent.appendChild(svgEl("circle", { cx, cy, r: 19, fill: "var(--mod-zone-plain)" }));
+    parent.appendChild(svgEl("path", {
+      d: `M${cx - 12},${cy - 12}L${cx + 12},${cy + 12}M${cx + 12},${cy - 12}L${cx - 12},${cy + 12}`,
+      stroke: "var(--thread-cross)",
+      "stroke-width": 7,
+      "stroke-linecap": "round",
+    }));
+  }
+
+  function renderModuleThread(body, c, docId) {
+    const graph = c.graph && typeof c.graph === "object" ? c.graph : { w: 1200, h: 60, now: 1200, nodes: [], lines: [] };
+    const nodes = Array.isArray(graph.nodes) ? graph.nodes : [];
+    const lines = Array.isArray(graph.lines) ? graph.lines : [];
+    const ideas = Array.isArray(c.ideas) ? c.ideas : [];
+
+    const head = document.createElement("div");
+    head.className = "wb-thread-head";
+    const h2 = document.createElement("h2");
+    h2.className = "wb-mod-title";
+    h2.textContent = (!c.title || c.title === MODULE_KIND_LABELS.thread) ? tr("思路线") : c.title;
+    head.appendChild(h2);
+
+    if (nodes.length > 0) {
+      const legend = document.createElement("div");
+      legend.className = "wb-thread-key";
+
+      const onItem = document.createElement("span");
+      onItem.className = "wb-thread-key-item";
+      const onSvg = svgEl("svg", { width: 60, height: 30, "aria-hidden": "true" });
+      onSvg.style.flexShrink = "0";
+      onSvg.appendChild(svgEl("path", {
+        d: "M5,15H55",
+        stroke: "var(--mod-brand)",
+        "stroke-width": 9,
+        "stroke-linecap": "round",
+        fill: "none",
+      }));
+      onItem.appendChild(onSvg);
+      onItem.appendChild(document.createTextNode(tr("现在走的")));
+      legend.appendChild(onItem);
+
+      const offItem = document.createElement("span");
+      offItem.className = "wb-thread-key-item";
+      const offSvg = svgEl("svg", { width: 40, height: 40, "aria-hidden": "true" });
+      offSvg.style.flexShrink = "0";
+      makeThreadCrossSvg(offSvg, 20, 20);
+      offItem.appendChild(offSvg);
+      offItem.appendChild(document.createTextNode(tr("放弃的")));
+      legend.appendChild(offItem);
+
+      const hintItem = document.createElement("span");
+      hintItem.className = "wb-thread-key-item";
+      hintItem.textContent = tr("点任意一条，看当时的内容");
+      legend.appendChild(hintItem);
+
+      head.appendChild(legend);
+    }
+    body.appendChild(head);
+
+    if (nodes.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "wb-thread-empty";
+      empty.textContent = tr("没有在走的问题");
+      body.appendChild(empty);
+      return;
+    }
+
+    const gw = Math.max(200, Math.round(Number(graph.w) || 1200));
+    const gh = Math.max(60, Math.round(Number(graph.h) || 120));
+    const stage = document.createElement("div");
+    stage.className = "wb-thread-stage";
+    stage.style.width = `${gw}px`;
+    stage.style.height = `${gh}px`;
+
+    const svg = svgEl("svg", {
+      class: "wb-thread-svg",
+      width: gw,
+      height: gh,
+      viewBox: `0 0 ${gw} ${gh}`,
+      "aria-hidden": "true",
+    });
+    svg.style.position = "absolute";
+    svg.style.left = "0";
+    svg.style.top = "0";
+
+    const headers = computeThreadTimeHeaders(graph);
+    for (const h of headers) {
+      if (!h.sep) continue;
+      svg.appendChild(svgEl("path", {
+        d: `M${h.x - 34},0V${gh}`,
+        stroke: "var(--mod-ln)",
+        "stroke-width": 2,
+        fill: "none",
+      }));
+    }
+
+    const drawCurve = (ln, isOff) => {
+      if (!ln || !Array.isArray(ln.from) || !Array.isArray(ln.to)) return;
+      const x1 = Number(ln.from[0]);
+      const y1 = Number(ln.from[1]);
+      const x2 = Number(ln.to[0]);
+      const y2 = Number(ln.to[1]);
+      if (![x1, y1, x2, y2].every(Number.isFinite)) return;
+      const d = y1 === y2
+        ? `M${x1},${y1} L${x2},${y2}`
+        : `M${x1},${y1} C${x1 + 45},${y1} ${x1 + 15},${y2} ${x2},${y2}`;
+      svg.appendChild(svgEl("path", {
+        d,
+        fill: "none",
+        stroke: isOff ? "var(--thread-off)" : "var(--mod-brand)",
+        "stroke-width": isOff ? 7 : 9,
+        "stroke-linecap": "round",
+      }));
+    };
+    // Dropped lines first so active lines sit cleanly on top
+    for (const ln of lines) if (ln && ln.off) drawCurve(ln, true);
+    for (const ln of lines) if (ln && !ln.off) drawCurve(ln, false);
+
+    // Draw node circles/crosses in SVG
+    for (const node of nodes) {
+      if (!node || !Number.isFinite(Number(node.x)) || !Number.isFinite(Number(node.y))) continue;
+      const nx = Number(node.x);
+      const ny = Number(node.y);
+      if (node.kind === "dropped" || node.kind === "more" || node.kind === "passed") {
+        makeThreadCrossSvg(svg, nx, ny);
+      } else if (node.kind === "now") {
+        svg.appendChild(svgEl("circle", {
+          cx: nx, cy: ny, r: 20,
+          fill: "var(--mod-brand)",
+          stroke: "var(--mod-brand)",
+          "stroke-width": 4,
+        }));
+      } else if (node.kind === "root" || node.kind === "step" || node.kind === "dot") {
+        svg.appendChild(svgEl("circle", {
+          cx: nx, cy: ny, r: 14,
+          fill: "var(--mod-zone-plain)",
+          stroke: "var(--mod-brand)",
+          "stroke-width": 7,
+        }));
+      }
+    }
+    stage.appendChild(svg);
+
+    for (const h of headers) {
+      const tm = document.createElement("div");
+      tm.className = "wb-thread-tm";
+      tm.style.left = `${Math.round(h.x - 14)}px`;
+      tm.style.top = "0px";
+      tm.textContent = h.text;
+      stage.appendChild(tm);
+    }
+
+    const ideaByKey = new Map(ideas.map((item) => [item.key, item]));
+    const bindTrigger = (btn, node) => {
+      btn.addEventListener("click", (e) => {
+        if (activeTool !== "select" || spacePressed) return;
+        e.stopPropagation();
+        openThreadPopover({ docId, node, ideas, anchorEl: btn });
+      });
+    };
+
+    for (const node of nodes) {
+      if (!node || !Number.isFinite(Number(node.x)) || !Number.isFinite(Number(node.y))) continue;
+      const nx = Number(node.x);
+      const ny = Number(node.y);
+      const kind = node.kind;
+      const ideaInfo = ideaByKey.get(node.id);
+      const moreCount = Number(node.n) || (Array.isArray(node.ids) ? node.ids.length : 0);
+      const displayTitle = kind === "more"
+        ? bi(`Earlier dropped (${moreCount})`, `更早放弃的 ${moreCount} 条`)
+        : (typeof node.text === "string" && node.text ? node.text : "");
+      const ariaTitle = displayTitle || ideaInfo?.name || node.id || tr("思路线");
+
+      // Interactive dot/cross hit target for every node with a marker
+      if (kind !== "ask" && kind !== "title") {
+        const dotBtn = document.createElement("button");
+        dotBtn.type = "button";
+        dotBtn.className = "wb-thread-dot";
+        dotBtn.dataset.threadNode = node.id || "";
+        dotBtn.dataset.threadKind = kind;
+        dotBtn.style.left = `${Math.round(nx - 34)}px`;
+        dotBtn.style.top = `${Math.round(ny - 34)}px`;
+        dotBtn.setAttribute("aria-label", ariaTitle);
+        dotBtn.title = ariaTitle;
+        bindTrigger(dotBtn, node);
+        stage.appendChild(dotBtn);
+      }
+
+      if (!displayTitle) continue;
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const cls = ["wb-thread-node"];
+      if (kind === "now") cls.push("is-now");
+      else if (kind === "dropped" || kind === "more" || kind === "passed") cls.push("is-dead");
+      else if (kind === "ask") cls.push("is-ask");
+      btn.className = cls.join(" ");
+      btn.dataset.threadNode = node.id || "";
+      btn.dataset.threadKind = kind;
+
+      if (kind === "ask") {
+        btn.style.left = `${Math.round(nx - 20)}px`;
+        btn.style.top = `${Math.round(ny - 56)}px`;
+      } else if (kind === "now" || kind === "dropped" || kind === "more") {
+        btn.style.left = `${Math.round(nx + 38)}px`;
+        btn.style.top = `${Math.round(ny - 26)}px`;
+      } else {
+        // root, step, passed, title
+        btn.style.left = `${Math.round(nx - 14)}px`;
+        btn.style.top = `${Math.round(ny - 76)}px`;
+      }
+
+      const bEl = document.createElement("b");
+      bEl.textContent = displayTitle;
+      btn.appendChild(bEl);
+
+      if (typeof node.sub === "string" && node.sub.trim() && kind !== "more") {
+        const iEl = document.createElement("i");
+        iEl.textContent = node.sub;
+        btn.appendChild(iEl);
+      }
+
+      bindTrigger(btn, node);
+      stage.appendChild(btn);
+    }
+
+    body.appendChild(stage);
+  }
+
+  function renderModuleContentIntoBody(body, kind, content, { docId = null, zoneTone = "" } = {}) {
+    const fakeDoc = { type: "module", kind, content };
+    if (isRenderableModuleData(fakeDoc)) {
+      try {
+        switch (kind) {
+          case "hero": renderModuleHero(body, content); break;
+          case "decide": renderModuleDecide(body, content); break;
+          case "steps": renderModuleSteps(body, content); break;
+          case "timeline": renderModuleTimeline(body, content); break;
+          case "mindmap": renderModuleMindmap(body, content); break;
+          case "table": renderModuleTable(body, content); break;
+          case "chart": renderModuleChart(body, content); break;
+          case "image": renderModuleImage(body, content, docId); break;
+          case "flow": renderModuleFlow(body, content, zoneTone); break;
+          case "thread": renderModuleThread(body, content, docId); break;
+          default: renderModuleFallback(body, fakeDoc); break;
+        }
+      } catch {
+        body.replaceChildren();
+        renderModuleFallback(body, fakeDoc);
+      }
+    } else {
+      renderModuleFallback(body, fakeDoc);
+    }
+  }
+
+  function buildScaledModuleRefCard(ref) {
+    const stripped = ref?.content && typeof ref.content === "object" ? structuredClone(ref.content) : {};
+    delete stripped.wide;
+    delete stripped.fit;
+
+    const viewport = document.createElement("div");
+    viewport.className = "tp-ref-viewport";
+    const inner = document.createElement("div");
+    inner.className = "tp-ref-inner";
+
+    const card = document.createElement("div");
+    const kindCls = Object.prototype.hasOwnProperty.call(MODULE_KIND_LABELS, ref?.kind) ? ` kind-${ref.kind}` : "";
+    card.className = `wb-module${kindCls}`;
+    const body = document.createElement("div");
+    body.className = "wb-mod-body";
+    renderModuleContentIntoBody(body, ref?.kind, stripped, { docId: null, zoneTone: "" });
+    card.appendChild(body);
+    inner.appendChild(card);
+    viewport.appendChild(inner);
+
+    const syncScale = () => {
+      const availW = viewport.clientWidth || 380;
+      const scale = Math.min(1, availW / MODULE_W);
+      inner.style.transform = `scale(${scale})`;
+      const naturalH = card.offsetHeight || card.scrollHeight || 160;
+      viewport.style.height = `${Math.max(48, Math.ceil(naturalH * scale))}px`;
+    };
+    viewport._syncScale = syncScale;
+    return viewport;
+  }
+
+  async function callPageHistory(args) {
+    const res = await app.callServerTool({
+      name: "board_page_history",
+      arguments: { expectedSession: getExpectedSession(), ...args },
+    }, callOptions()).catch((err) => ({ isError: true, error: err }));
+    const payload = extractPayload(res);
+    return payload && typeof payload === "object" ? payload : { ok: false, errorCode: "BOARD_FAILED" };
+  }
+
+  function positionThreadPopover() {
+    if (!threadPopoverEl || threadPopoverEl.hidden || !threadPopoverState) return;
+    const vw = window.innerWidth || 800;
+    const vh = window.innerHeight || 600;
+    const pw = threadPopoverEl.offsetWidth || Math.min(440, vw - 24);
+    const ph = threadPopoverEl.offsetHeight || 320;
+    const anchor = threadPopoverState.anchorEl;
+    let left = Math.round((vw - pw) / 2);
+    let top = Math.round(Math.max(12, (vh - ph) / 2));
+    if (anchor && anchor.isConnected) {
+      const r = anchor.getBoundingClientRect();
+      left = Math.max(12, Math.min(vw - pw - 12, Math.round(r.left - 32)));
+      const up = Math.round(r.top - ph - 14);
+      const down = Math.round(r.bottom + 14);
+      if (up >= 12) top = up;
+      else if (down + ph <= vh - 12) top = down;
+      else top = Math.max(12, Math.min(vh - ph - 12, Math.round(r.top - ph / 2)));
+    }
+    threadPopoverEl.style.left = `${left}px`;
+    threadPopoverEl.style.top = `${top}px`;
+  }
+
+  function closeThreadPopover({ restoreFocus = true } = {}) {
+    if (!threadPopoverState) return;
+    const back = threadPopoverState.anchorEl;
+    threadPopoverState = null;
+    threadPopoverReqSeq += 1;
+    if (threadPopoverEl) {
+      threadPopoverEl.hidden = true;
+      threadPopoverEl.replaceChildren();
+    }
+    if (restoreFocus && back instanceof HTMLElement && back.isConnected) {
+      back.focus({ preventScroll: true });
+    }
+  }
+
+  function threadStateLabel(state) {
+    if (state === "dropped") return tr("已放弃");
+    if (state === "ask") return tr("等你定");
+    if (state === "done") return tr("已定完");
+    return tr("现在走的");
+  }
+
+  function panToLiveModuleByKey(modKey) {
+    for (const doc of elementsMap.values()) {
+      const d = getEffectiveElementData(doc);
+      if (d?.type === "module" && d.key === modKey) {
+        closeThreadPopover({ restoreFocus: false });
+        setSelection([doc.doc_id], { skipAutoPan: true });
+        const b = getElementBounds(doc);
+        if (b) {
+          userMovedCamera = true;
+          const bottomReserve = isNarrow() ? 112 : 84;
+          fitToBounds(b, bottomReserve, Math.max(48, getNotifySafeTop() + 16));
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function commentOnThreadIdea(docId, node, ideaName) {
+    const doc = elementsMap.get(docId);
+    closeThreadPopover({ restoreFocus: false });
+    if (!doc) return;
+    const d = getEffectiveElementData(doc);
+    const baseX = Number(d?.x) || 0;
+    const baseY = Number(d?.y) || 0;
+    const at = Number.isFinite(Number(node?.x)) && Number.isFinite(Number(node?.y))
+      ? { x: Math.round(baseX + 36 + Number(node.x)), y: Math.round(baseY + 116 + Number(node.y)) }
+      : getBlockTopRightAt(docId);
+    const prefix = ideaName ? bi(`Idea: ${ideaName}\n`, `想法：${ideaName}\n`) : "";
+    openNewCommentForBlock(docId, { precheckSend: false, focusInput: true, at, initialDraft: prefix });
+  }
+
+  function renderThreadPopover() {
+    if (!threadPopoverEl || !threadPopoverState) return;
+    const st = threadPopoverState;
+    threadPopoverEl.replaceChildren();
+
+    const makeHeader = (titleText, showBack = false) => {
+      const header = document.createElement("header");
+      header.className = "tp-head";
+      const main = document.createElement("div");
+      main.className = "tp-head-main";
+      if (showBack) {
+        const backBtn = document.createElement("button");
+        backBtn.type = "button";
+        backBtn.className = "tp-back";
+        backBtn.textContent = "‹ " + tr("返回列表");
+        backBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (!threadPopoverState) return;
+          threadPopoverState.view = "more";
+          threadPopoverState.selectedKey = null;
+          threadPopoverState.loading = false;
+          threadPopoverState.data = null;
+          threadPopoverState.error = null;
+          renderThreadPopover();
+        });
+        main.appendChild(backBtn);
+      }
+      const h3 = document.createElement("h3");
+      h3.className = "tp-title";
+      h3.textContent = titleText;
+      main.appendChild(h3);
+      header.appendChild(main);
+
+      const closeBtn = document.createElement("button");
+      closeBtn.type = "button";
+      closeBtn.className = "tp-close";
+      closeBtn.setAttribute("aria-label", tr("关闭"));
+      closeBtn.textContent = "×";
+      closeBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        closeThreadPopover({ restoreFocus: true });
+      });
+      header.appendChild(closeBtn);
+      return { header, closeBtn };
+    };
+
+    if (st.view === "more") {
+      const ids = Array.isArray(st.node?.ids) ? st.node.ids : [];
+      const count = Number(st.node?.n) || ids.length;
+      const title = bi(`Earlier dropped (${count})`, `更早放弃的 ${count} 条`);
+      threadPopoverEl.setAttribute("aria-label", title);
+      const { header } = makeHeader(title, false);
+      threadPopoverEl.appendChild(header);
+
+      const ideaMap = new Map((st.ideas || []).map((it) => [it.key, it]));
+      const list = document.createElement("div");
+      list.className = "tp-more-list";
+      for (const key of ids) {
+        const info = ideaMap.get(key);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "tp-more-item";
+        btn.dataset.moreIdeaKey = key;
+        const b = document.createElement("b");
+        b.textContent = info?.name || key;
+        btn.appendChild(b);
+        if (info?.why) {
+          const sp = document.createElement("span");
+          sp.textContent = info.why;
+          btn.appendChild(sp);
+        }
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          void loadThreadPopoverIdea(key);
+        });
+        list.appendChild(btn);
+      }
+      threadPopoverEl.appendChild(list);
+      threadPopoverEl.hidden = false;
+      positionThreadPopover();
+      return;
+    }
+
+    const fromMore = st.node?.kind === "more";
+    const fallbackName = st.data?.idea?.name
+      || (st.ideas || []).find((it) => it.key === st.selectedKey)?.name
+      || st.node?.text
+      || st.selectedKey
+      || tr("思路线");
+    threadPopoverEl.setAttribute("aria-label", fallbackName);
+    const { header } = makeHeader(fallbackName, fromMore);
+    threadPopoverEl.appendChild(header);
+
+    if (st.loading) {
+      const ld = document.createElement("div");
+      ld.className = "tp-loading";
+      ld.textContent = tr("正在读取…");
+      threadPopoverEl.appendChild(ld);
+      threadPopoverEl.hidden = false;
+      positionThreadPopover();
+      return;
+    }
+
+    if (st.error || !st.data?.idea) {
+      const er = document.createElement("div");
+      er.className = "tp-err";
+      er.textContent = st.error || tr("读不到这条的记录");
+      threadPopoverEl.appendChild(er);
+      threadPopoverEl.hidden = false;
+      positionThreadPopover();
+      return;
+    }
+
+    const { idea, path = [], inside = [], refs = [], live = [] } = st.data;
+
+    const meta = document.createElement("div");
+    meta.className = "tp-meta";
+    const whenStr = formatLocalShortTime(idea.at);
+    meta.textContent = [threadStateLabel(idea.state), whenStr].filter(Boolean).join(" · ");
+    threadPopoverEl.appendChild(meta);
+
+    if (Array.isArray(path) && path.length > 0) {
+      const pEl = document.createElement("div");
+      pEl.className = "tp-path";
+      pEl.textContent = bi(`From: ${path.join(" → ")}`, `来自：${path.join(" → ")}`);
+      threadPopoverEl.appendChild(pEl);
+    }
+
+    if (idea.state === "dropped" || idea.why) {
+      const whyBox = document.createElement("div");
+      whyBox.className = "tp-why";
+      const wb = document.createElement("b");
+      wb.textContent = idea.state === "dropped" ? tr("为什么放弃") : tr("说明");
+      whyBox.appendChild(wb);
+      whyBox.appendChild(document.createTextNode(idea.why || "—"));
+      if (idea.endAt) {
+        const sm = document.createElement("small");
+        sm.textContent = formatLocalShortTime(idea.endAt);
+        whyBox.appendChild(sm);
+      }
+      threadPopoverEl.appendChild(whyBox);
+    }
+
+    if (Array.isArray(inside) && inside.length > 0) {
+      const box = document.createElement("div");
+      box.className = "tp-inside";
+      const hd = document.createElement("div");
+      hd.className = "tp-inside-head";
+      hd.textContent = bi(`Dropped together (${inside.length})`, `一起放弃的 ${inside.length} 条`);
+      box.appendChild(hd);
+      const ul = document.createElement("ul");
+      for (const item of inside) {
+        const li = document.createElement("li");
+        const b = document.createElement("b");
+        b.textContent = item.name || item.key;
+        li.appendChild(b);
+        if (item.why) {
+          const sp = document.createElement("span");
+          sp.textContent = item.why;
+          li.appendChild(sp);
+        }
+        ul.appendChild(li);
+      }
+      box.appendChild(ul);
+      threadPopoverEl.appendChild(box);
+    }
+
+    const scaledViewports = [];
+    if (Array.isArray(refs) && refs.length > 0) {
+      const refsWrap = document.createElement("div");
+      refsWrap.className = "tp-refs";
+      for (const ref of refs) {
+        const vp = buildScaledModuleRefCard(ref);
+        scaledViewports.push(vp);
+        refsWrap.appendChild(vp);
+      }
+      threadPopoverEl.appendChild(refsWrap);
+    } else if (idea.state === "dropped") {
+      const emptyRef = document.createElement("div");
+      emptyRef.className = "tp-ref-empty";
+      emptyRef.textContent = tr("当时没有留下内容");
+      threadPopoverEl.appendChild(emptyRef);
+    }
+
+    if (Array.isArray(live) && live.length > 0) {
+      const liveRow = document.createElement("div");
+      liveRow.className = "tp-live-row";
+      for (const modKey of live) {
+        let modLabel = "";
+        for (const doc of elementsMap.values()) {
+          const md = getEffectiveElementData(doc);
+          if (md?.type === "module" && md.key === modKey) {
+            modLabel = getModuleTitleText(md);
+            break;
+          }
+        }
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "tp-live-btn";
+        btn.dataset.liveKey = modKey;
+        btn.textContent = live.length > 1 && modLabel
+          ? tr("看现在这块") + " · " + truncateChars(modLabel, 16)
+          : tr("看现在这块");
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          panToLiveModuleByKey(modKey);
+        });
+        liveRow.appendChild(btn);
+      }
+      threadPopoverEl.appendChild(liveRow);
+    }
+
+    const foot = document.createElement("footer");
+    foot.className = "tp-foot";
+    const hint = document.createElement("span");
+    hint.textContent = tr("想捡回来，在这条上写评论发给 agent。");
+    foot.appendChild(hint);
+
+    const commentBtn = document.createElement("button");
+    commentBtn.type = "button";
+    commentBtn.className = "tp-comment-btn";
+    commentBtn.dataset.threadComment = idea.key;
+    commentBtn.textContent = tr("评论这条");
+    commentBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      commentOnThreadIdea(st.docId, st.node, idea.name);
+    });
+    foot.appendChild(commentBtn);
+    threadPopoverEl.appendChild(foot);
+
+    threadPopoverEl.hidden = false;
+    for (const vp of scaledViewports) vp._syncScale?.();
+    positionThreadPopover();
+  }
+
+  async function loadThreadPopoverIdea(key) {
+    if (!threadPopoverState) return;
+    const reqId = ++threadPopoverReqSeq;
+    threadPopoverState.view = "idea";
+    threadPopoverState.selectedKey = key;
+    threadPopoverState.reqId = reqId;
+    threadPopoverState.loading = true;
+    threadPopoverState.data = null;
+    threadPopoverState.error = null;
+    renderThreadPopover();
+    const res = await callPageHistory({ action: "idea", key });
+    if (!threadPopoverState || threadPopoverState.reqId !== reqId) return;
+    threadPopoverState.loading = false;
+    if (res.ok && res.idea) {
+      threadPopoverState.data = res;
+    } else {
+      threadPopoverState.error = tr("读不到这条的记录");
+    }
+    renderThreadPopover();
+    const closeBtn = threadPopoverEl.querySelector(".tp-close");
+    if (closeBtn instanceof HTMLElement) closeBtn.focus({ preventScroll: true });
+  }
+
+  function openThreadPopover({ docId, node, ideas, anchorEl }) {
+    if (!threadPopoverEl || !node) return;
+    exitModuleHistoryPreview();
+    const isMore = node.kind === "more" && Array.isArray(node.ids) && node.ids.length > 0;
+    threadPopoverState = {
+      docId,
+      node,
+      ideas: Array.isArray(ideas) ? ideas : [],
+      anchorEl,
+      view: isMore ? "more" : "idea",
+      selectedKey: isMore ? null : node.id,
+      reqId: ++threadPopoverReqSeq,
+      loading: !isMore,
+      data: null,
+      error: null,
+    };
+    if (isMore) {
+      renderThreadPopover();
+      const closeBtn = threadPopoverEl.querySelector(".tp-close");
+      if (closeBtn instanceof HTMLElement) closeBtn.focus({ preventScroll: true });
+    } else {
+      void loadThreadPopoverIdea(node.id);
+    }
+  }
+
+  if (threadPopoverEl) {
+    threadPopoverEl.addEventListener("pointerdown", (e) => e.stopPropagation());
+    threadPopoverEl.addEventListener("wheel", (e) => e.stopPropagation(), { passive: true });
+  }
+  document.addEventListener("pointerdown", (e) => {
+    if (!threadPopoverState || !threadPopoverEl || threadPopoverEl.hidden) return;
+    if (e.target instanceof Element && (threadPopoverEl.contains(e.target) || e.target.closest(".wb-thread-node, .wb-thread-dot"))) return;
+    closeThreadPopover({ restoreFocus: false });
+  });
+
+  function isHistoryEligibleModule(doc) {
+    const d = doc?.data;
+    return Boolean(d && d.type === "module" && d.kind !== "sheet" && d.kind !== "thread" && typeof d.key === "string" && d.key);
+  }
+
+  function getCachedModuleVersions(doc) {
+    if (!isHistoryEligibleModule(doc)) return null;
+    const hit = moduleVersionsCache.get(doc.doc_id);
+    if (!hit || hit.docVer !== doc.version || hit.key !== doc.data.key) return null;
+    return hit;
+  }
+
+  function ensureModuleVersionsLoaded(doc) {
+    if (!isHistoryEligibleModule(doc)) return;
+    const existing = getCachedModuleVersions(doc);
+    if (existing) return;
+    const docId = doc.doc_id;
+    const docVer = doc.version;
+    const key = doc.data.key;
+    const entry = { docVer, key, versions: null, loading: true };
+    moduleVersionsCache.set(docId, entry);
+    void callPageHistory({ action: "versions", key }).then((res) => {
+      const cur = moduleVersionsCache.get(docId);
+      if (cur !== entry) return;
+      entry.loading = false;
+      entry.versions = res.ok && Array.isArray(res.versions) ? res.versions : [];
+      if (selectedIds.length === 1 && selectedIds[0] === docId) {
+        syncChrome();
+      }
+    });
+  }
+
+  function exitModuleHistoryPreview({ rerender = true } = {}) {
+    if (!moduleOldPreview) return false;
+    const prevId = moduleOldPreview.docId;
+    moduleOldPreview = null;
+    moduleHistoryReqSeq += 1;
+    moduleDomCache.delete(prevId);
+    if (rerender) {
+      renderDomElements();
+      renderResizeHandles();
+      syncChrome();
+    }
+    return true;
+  }
+
+  async function stepModuleHistory(docId, delta) {
+    const doc = elementsMap.get(docId);
+    if (!isHistoryEligibleModule(doc)) return;
+    const cached = getCachedModuleVersions(doc);
+    const versions = cached?.versions;
+    if (!Array.isArray(versions) || versions.length < 2) return;
+    const curIndex = moduleOldPreview?.docId === docId ? moduleOldPreview.index : versions.length - 1;
+    const nextIndex = Math.max(0, Math.min(versions.length - 1, curIndex + delta));
+    if (nextIndex === curIndex) return;
+    if (nextIndex === versions.length - 1) {
+      exitModuleHistoryPreview({ rerender: true });
+      return;
+    }
+    const target = versions[nextIndex];
+    if (!target || !Number.isFinite(target.seq)) return;
+    const cacheKey = `${doc.data.key}@${target.seq}`;
+    const reqId = ++moduleHistoryReqSeq;
+    let snap = moduleVersionSnapshotCache.get(cacheKey);
+    if (!snap) {
+      const res = await callPageHistory({ action: "version", key: doc.data.key, seq: target.seq });
+      if (reqId !== moduleHistoryReqSeq) return;
+      if (!res.ok || !res.data) {
+        showToast(tr("读不到这条的记录"));
+        return;
+      }
+      snap = { seq: res.seq, at: res.at, data: res.data };
+      moduleVersionSnapshotCache.set(cacheKey, snap);
+    }
+    if (reqId !== moduleHistoryReqSeq || selectedIds.length !== 1 || selectedIds[0] !== docId) return;
+    moduleOldPreview = {
+      docId,
+      key: doc.data.key,
+      index: nextIndex,
+      total: versions.length,
+      seq: snap.seq,
+      at: snap.at,
+      data: snap.data,
+    };
+    moduleDomCache.delete(docId);
+    renderDomElements();
+    renderResizeHandles();
+    syncChrome();
+  }
+
   function createModuleDomElement(doc, isSelected) {
     const d = getEffectiveElementData(doc);
     if (d.kind === "sheet") {
       return createSheetDomElement(doc, isSelected);
     }
+    const oldPrev = moduleOldPreview && moduleOldPreview.docId === doc.doc_id ? moduleOldPreview : null;
+    const renderKind = oldPrev ? oldPrev.data.kind : d.kind;
+    let renderContent = oldPrev ? oldPrev.data.content : d.content;
     const x = Number(d.x) || 0;
     const y = Number(d.y) || 0;
     const w = Number(d.w) || MODULE_W;
     const h = Number(d.h) || 120;
-    const isWide = Boolean(d.content?.wide);
-    const zoneTone = isWide && d.kind !== "hero" ? getSheetZoneTone(d.zone) : "";
+    const isWide = !oldPrev ? Boolean(d.content?.wide) : Boolean(d.content?.wide && renderContent?.wide);
+    if (oldPrev && !isWide && renderContent && typeof renderContent === "object" && (renderContent.wide || renderContent.fit)) {
+      renderContent = structuredClone(renderContent);
+      delete renderContent.wide;
+      delete renderContent.fit;
+    }
+    const zoneTone = isWide && renderKind !== "hero" ? getSheetZoneTone(d.zone) : "";
     const isFlashing = Boolean(doc.doc_id && flashingIds.has(doc.doc_id));
-    const resolvedImg = d.kind === "image" && typeof d.content?.src === "string"
-      ? resolveDisplayableImageSrc(d.content.src.trim(), { triggerResolve: false })
+    const resolvedImg = renderKind === "image" && typeof renderContent?.src === "string"
+      ? resolveDisplayableImageSrc(renderContent.src.trim(), { triggerResolve: false })
       : null;
     const resolvedImgSig = resolvedImg
       ? `${resolvedImg.url || ""}|${resolvedImg.loading ? "L" : resolvedImg.failed ? "F" : "O"}`
       : "";
-    const sig = JSON.stringify([d.key || "", d.kind || "", w, h, zoneTone, d.content || null, resolvedImgSig, wbI18n.lang]);
+    const sig = JSON.stringify([d.key || "", renderKind || "", w, h, zoneTone, renderContent || null, resolvedImgSig, wbI18n.lang, oldPrev ? oldPrev.seq : 0]);
 
     const cached = doc.doc_id ? moduleDomCache.get(doc.doc_id) : null;
     if (cached && cached.sig === sig) {
@@ -16809,45 +18161,34 @@ function pushAside(area, box, others) {
     }
 
     const el = document.createElement("div");
-    const kindCls = Object.prototype.hasOwnProperty.call(MODULE_KIND_LABELS, d.kind) ? ` kind-${d.kind}` : "";
+    const kindCls = Object.prototype.hasOwnProperty.call(MODULE_KIND_LABELS, renderKind) ? ` kind-${renderKind}` : "";
     const wideCls = isWide ? " is-wide" + (zoneTone && zoneTone !== "plain" ? ` tone-${zoneTone}` : "") : "";
-    el.className = `wb-el wb-module${kindCls}${wideCls}`;
+    el.className = `wb-el wb-module${kindCls}${wideCls}${oldPrev ? " is-old" : ""}`;
     if (isSelected) el.classList.add("selected");
     if (isFlashing) el.classList.add("wb-flash");
     el.dataset.docId = doc.doc_id;
     el.dataset.elType = "module";
-    if (typeof d.kind === "string") el.dataset.modKind = d.kind;
+    if (typeof renderKind === "string") el.dataset.modKind = renderKind;
     if (typeof d.key === "string") el.dataset.modKey = d.key;
     if (isWide) el.dataset.modWide = "1";
+    if (oldPrev) el.dataset.oldVersion = String(oldPrev.seq);
     el.style.transform = `translate(${x}px, ${y}px)`;
     el.style.width = `${w}px`;
     el.style.minHeight = `${h}px`;
     el.setAttribute("role", "region");
-    el.setAttribute("aria-label", getModuleAriaLabel(d));
+    el.setAttribute("aria-label", getModuleAriaLabel({ ...d, kind: renderKind, content: renderContent }));
+
+    if (oldPrev) {
+      const badge = document.createElement("div");
+      badge.className = "wb-mod-old-badge";
+      const whenText = formatLocalShortTime(oldPrev.at);
+      badge.textContent = whenText ? bi(`Old · ${whenText}`, `旧版 · ${whenText}`) : bi("Old version", "旧版");
+      el.appendChild(badge);
+    }
 
     const body = document.createElement("div");
     body.className = "wb-mod-body";
-    if (isRenderableModuleData(d)) {
-      try {
-        switch (d.kind) {
-          case "hero": renderModuleHero(body, d.content); break;
-          case "decide": renderModuleDecide(body, d.content); break;
-          case "steps": renderModuleSteps(body, d.content); break;
-          case "timeline": renderModuleTimeline(body, d.content); break;
-          case "mindmap": renderModuleMindmap(body, d.content); break;
-          case "table": renderModuleTable(body, d.content); break;
-          case "chart": renderModuleChart(body, d.content); break;
-          case "image": renderModuleImage(body, d.content, doc.doc_id); break;
-          case "flow": renderModuleFlow(body, d.content, zoneTone); break;
-          default: renderModuleFallback(body, d); break;
-        }
-      } catch {
-        body.replaceChildren();
-        renderModuleFallback(body, d);
-      }
-    } else {
-      renderModuleFallback(body, d);
-    }
+    renderModuleContentIntoBody(body, renderKind, renderContent, { docId: doc.doc_id, zoneTone });
     el.appendChild(body);
     if (doc.doc_id) moduleDomCache.set(doc.doc_id, { sig, el });
     return el;
@@ -18601,15 +19942,22 @@ function pushAside(area, box, others) {
     const pinsVisible = commentListUi.showPins || activeTool === "comment";
 
     if (pinsVisible) {
-      // 1. Group unresolved threads on existing blocks
+      // 1. Group unresolved threads on existing blocks (except pinpoint comments on Idea trail modules)
       const byBlock = new Map();
       const standalone = [];
       for (const doc of commentsMap.values()) {
         const d = doc.data;
         if (!d || d.resolved) continue;
         if (d.on && elementsMap.has(d.on)) {
-          if (!byBlock.has(d.on)) byBlock.set(d.on, []);
-          byBlock.get(d.on).push(doc);
+          const targetDoc = elementsMap.get(d.on);
+          const isThreadPinpoint = targetDoc?.data?.type === "module" && targetDoc.data.kind === "thread"
+            && d.at && Number.isFinite(d.at.x) && Number.isFinite(d.at.y);
+          if (isThreadPinpoint) {
+            standalone.push(doc);
+          } else {
+            if (!byBlock.has(d.on)) byBlock.set(d.on, []);
+            byBlock.get(d.on).push(doc);
+          }
         } else if (d.at && Number.isFinite(d.at.x) && Number.isFinite(d.at.y)) {
           standalone.push(doc);
         }
@@ -18651,11 +19999,12 @@ function pushAside(area, box, others) {
         frag.appendChild(badge);
       }
 
-      // 2. Blank-space & deleted-block pins (fixed screen-space size regardless of zoom)
+      // 2. Blank-space, deleted-block & pinpoint Idea-trail pins (fixed screen-space size regardless of zoom)
       const modColForPins = getModuleColumn();
       for (const tDoc of standalone) {
         const d = tDoc.data;
-        const isDeleted = Boolean(d.on);
+        const isAliveTarget = Boolean(d.on && elementsMap.has(d.on));
+        const isDeleted = Boolean(d.on && !isAliveTarget);
         let pinWorldX = d.at.x;
         const pinWorldY = d.at.y;
         if (isDeleted && modColForPins && pinWorldX >= modColForPins.x - 10 && pinWorldX <= modColForPins.x + MODULE_W + 6) {
@@ -18674,9 +20023,9 @@ function pushAside(area, box, others) {
           (hasPending ? " pending" : "") +
           (isDeleted ? " deleted" : "");
         pin.dataset.pinThreadId = tDoc.doc_id;
-        pin.dataset.pinKind = isDeleted ? "deleted" : "blank";
+        pin.dataset.pinKind = isDeleted ? "deleted" : (isAliveTarget ? "thread" : "blank");
         if (hasUnread) pin.dataset.hasUnread = "1";
-        pin.title = isDeleted ? `${getCommentAnchorTitle(d.on)}` : tr("白板上的一处");
+        pin.title = d.on ? `${getCommentAnchorTitle(d.on)}` : tr("白板上的一处");
         pin.style.left = `${Math.round(sx)}px`;
         pin.style.top = `${Math.round(sy)}px`;
         pin.appendChild(createCommentPinIcon());
@@ -19974,6 +21323,14 @@ function pushAside(area, box, others) {
     selectedIds = valid;
     const nextPrimary = getPrimarySelectedId();
 
+    if (moduleOldPreview && (selectedIds.length !== 1 || nextPrimary !== moduleOldPreview.docId)) {
+      exitModuleHistoryPreview({ rerender: true });
+    }
+    if (selectedIds.length === 1 && nextPrimary) {
+      const selDoc = elementsMap.get(nextPrimary);
+      if (isHistoryEligibleModule(selDoc)) ensureModuleVersionsLoaded(selDoc);
+    }
+
     setSubMenu(null);
     focusedArrowEnd = null;
     if (editingArrowLabelId && editingArrowLabelId !== nextPrimary) {
@@ -20048,6 +21405,7 @@ function pushAside(area, box, others) {
 
   function openCommentForBlock(docId, { precheckSend = false, focusInput = false } = {}) {
     if (!elementsMap.has(docId)) return;
+    if (moduleOldPreview?.docId === docId) exitModuleHistoryPreview({ rerender: true });
     if (editState) void finishInlineEdit(true);
     const openThreads = getOpenThreadsForBlock(docId);
     if (precheckSend || openThreads.length === 0) {
@@ -20090,16 +21448,22 @@ function pushAside(area, box, others) {
     }
   }
 
-  function openNewCommentForBlock(docId, { precheckSend = false, focusInput = true } = {}) {
+  function openNewCommentForBlock(docId, { precheckSend = false, focusInput = true, at = null, initialDraft = null } = {}) {
     if (!elementsMap.has(docId)) return;
+    if (moduleOldPreview?.docId === docId) exitModuleHistoryPreview({ rerender: true });
     if (editState) void finishInlineEdit(true);
+    if (typeof initialDraft === "string" && initialDraft.length > 0) {
+      commentDrafts.set(`new:${docId}`, initialDraft);
+    }
     commentListUi.open = false;
     closeResumePanel({ skipSync: true });
     resetCommentTransientMenus();
     commentUi.open = true;
     commentUi.anchorType = "block";
     commentUi.on = docId;
-    commentUi.at = getBlockTopRightAt(docId);
+    commentUi.at = (at && Number.isFinite(at.x) && Number.isFinite(at.y))
+      ? { x: Math.round(at.x), y: Math.round(at.y) }
+      : getBlockTopRightAt(docId);
     commentUi.mode = "new";
     commentUi.threadId = null;
     commentUi.fromBlockList = false;
@@ -20166,7 +21530,10 @@ function pushAside(area, box, others) {
     commentUi.open = true;
     commentUi.anchorType = anchorType;
     commentUi.on = on;
-    commentUi.at = isAliveBlock ? getBlockTopRightAt(on) : (d.at ? { x: d.at.x, y: d.at.y } : { x: 0, y: 0 });
+    const isThreadOn = isAliveBlock && elementsMap.get(on)?.data?.type === "module" && elementsMap.get(on)?.data?.kind === "thread";
+    commentUi.at = isAliveBlock
+      ? (isThreadOn && d.at && Number.isFinite(d.at.x) && Number.isFinite(d.at.y) ? { x: d.at.x, y: d.at.y } : getBlockTopRightAt(on))
+      : (d.at ? { x: d.at.x, y: d.at.y } : { x: 0, y: 0 });
     commentUi.mode = "thread";
     commentUi.threadId = threadId;
     commentUi.fromBlockList = Boolean(fromBlockList);
@@ -20199,12 +21566,27 @@ function pushAside(area, box, others) {
   function focusActiveCommentInput() {
     const scope = isNarrow() ? bDrawerBody : aCommentPanelEl;
     const inp = scope.querySelector(".comment-input");
-    if (inp) inp.focus();
+    if (inp) {
+      inp.focus();
+      try {
+        const len = inp.value.length;
+        inp.setSelectionRange(len, len);
+      } catch {}
+    }
   }
 
   function getCommentAnchorScreenRect() {
     if (!commentUi.open) return null;
-    if (commentUi.anchorType === "block" && commentUi.on && elementsMap.has(commentUi.on)) {
+    const onDoc = commentUi.on ? elementsMap.get(commentUi.on) : null;
+    const usePointAnchor = Boolean(
+      commentUi.anchorType === "block" &&
+      onDoc?.data?.type === "module" &&
+      onDoc.data.kind === "thread" &&
+      commentUi.at &&
+      Number.isFinite(commentUi.at.x) &&
+      Number.isFinite(commentUi.at.y)
+    );
+    if (commentUi.anchorType === "block" && onDoc && !usePointAnchor) {
       return getAnchorScreenRect(commentUi.on);
     }
     const at = commentUi.at;
@@ -31269,6 +32651,8 @@ function pushAside(area, box, others) {
   }
 
   async function openExportBoardPngDialog() {
+    closeThreadPopover({ restoreFocus: false });
+    exitModuleHistoryPreview({ rerender: true });
     closeProgressCandidatesPopover();
     if (elementsMap.size === 0) {
       showToast(tr("当前白板为空，没有可导出的内容"));
@@ -31650,6 +33034,8 @@ function pushAside(area, box, others) {
   }
 
   function openShareDialog() {
+    closeThreadPopover({ restoreFocus: false });
+    exitModuleHistoryPreview({ rerender: true });
     if (elementsMap.size === 0) { showToast(tr("白板还是空的，没有可分享的")); return; }
     const outside = Boolean(globalThis.WhiteboardApp); // Codex、Antigravity 里只能复制
     share = { scopes: shareScopes(), png: null, text: "", kind: "task", lists: {}, target: null, requestKey: null, done: new Map(), back: document.activeElement };
@@ -35123,6 +36509,65 @@ function pushAside(area, box, others) {
       container.appendChild(b);
     };
 
+    const addModuleVersionControls = () => {
+      if (isMulti || !isHistoryEligibleModule(doc)) return;
+      const cached = getCachedModuleVersions(doc);
+      if (!cached) {
+        ensureModuleVersionsLoaded(doc);
+        return;
+      }
+      const versions = cached.versions;
+      if (!Array.isArray(versions) || versions.length < 2) return;
+      const total = versions.length;
+      const isOld = moduleOldPreview?.docId === primaryId;
+      const curIdx = isOld ? moduleOldPreview.index : total - 1;
+      const curVer = versions[curIdx];
+      const whenStr = formatLocalShortTime(isOld ? moduleOldPreview.at : curVer?.at);
+
+      const grp = document.createElement("div");
+      grp.className = "fb-ver-group";
+      grp.setAttribute("role", "group");
+      grp.setAttribute("aria-label", tr("翻看这一块以前的版本"));
+      grp.dataset.barCtrl = "module-history";
+
+      const prevBtn = makeBtn({
+        text: "‹",
+        title: tr("上一版"),
+        ariaLabel: tr("上一版"),
+        extraClass: "fb-ver-btn",
+        dataset: { historyAction: "prev" },
+        onClick: () => { setSubMenu(null); void stepModuleHistory(primaryId, -1); },
+      });
+      prevBtn.disabled = curIdx <= 0;
+
+      const lbl = document.createElement("span");
+      lbl.className = "fb-ver-label" + (isOld ? " is-old" : "");
+      lbl.dataset.historyLabel = "1";
+      lbl.textContent = isNarrowBar
+        ? bi(`v${curIdx + 1}/${total}`, `第 ${curIdx + 1} 版`)
+        : (isOld
+          ? bi(`v${curIdx + 1}/${total}${whenStr ? ` · ${whenStr}` : ""}`, `第 ${curIdx + 1} 版${whenStr ? ` · ${whenStr}` : ""}`)
+          : bi(`v${curIdx + 1}`, `第 ${curIdx + 1} 版`));
+      lbl.title = isOld
+        ? bi(`Version ${curIdx + 1} of ${total}${whenStr ? ` (${whenStr})` : ""}`, `第 ${curIdx + 1} 版，共 ${total} 版${whenStr ? ` · ${whenStr}` : ""}`)
+        : bi(`Version ${curIdx + 1} of ${total} (current)`, `第 ${curIdx + 1} 版 · 现在（共 ${total} 版）`);
+
+      const nextBtn = makeBtn({
+        text: "›",
+        title: tr("下一版"),
+        ariaLabel: tr("下一版"),
+        extraClass: "fb-ver-btn",
+        dataset: { historyAction: "next" },
+        onClick: () => { setSubMenu(null); void stepModuleHistory(primaryId, 1); },
+      });
+      nextBtn.disabled = curIdx >= total - 1;
+
+      grp.appendChild(lbl);
+      grp.appendChild(prevBtn);
+      grp.appendChild(nextBtn);
+      container.appendChild(grp);
+    };
+
     // 1. Locked single element: FIRST button MUST be "解锁" (N15 / N16)
     if (isLocked) {
       const unlockBtn = makeBtn({
@@ -35137,6 +36582,7 @@ function pushAside(area, box, others) {
         },
       });
       container.appendChild(unlockBtn);
+      addModuleVersionControls();
       addTail({ showComments: true });
       return;
     }
@@ -35406,6 +36852,7 @@ function pushAside(area, box, others) {
 
     // 8. Shape & Text (Claude order: 字号, 颜色, 粗体, 斜体, 链接, 列表, 对齐, 锁定, 评论, 发给 agent, 更多)
     if (elType !== "shape" && elType !== "text") {
+      addModuleVersionControls();
       if (!isNarrowBar) addLockBtn(true);
       addTail({ showComments: true });
       return;
@@ -38541,8 +39988,9 @@ function pushAside(area, box, others) {
         "#shot-box, #shot-preview-dialog, #shot-preview-backdrop, #import-dialog, #import-backdrop, " +
         "#export-png-dialog, #export-png-backdrop, #progress-candidates-popover, " +
         "#file-picker-dialog, #file-picker-backdrop, #file-view-dialog, #file-view-backdrop, " +
-        ".wb-image-href-badge, .wb-file-btn, #coderef-popover" +
-        (activeTool === "comment" ? "" : ", .wb-coderef-badge")
+        "#thread-popover, .wb-image-href-badge, .wb-file-btn, #coderef-popover" +
+        (activeTool === "comment" ? "" : ", .wb-coderef-badge") +
+        (activeTool === "select" && !spacePressed ? ", .wb-thread-node, .wb-thread-dot" : "")
       )
     );
   }
@@ -38799,7 +40247,14 @@ function pushAside(area, box, others) {
     // Comment tool (C): click block -> new thread on block; click blank -> new thread at point (M2 3.1)
     if (activeTool === "comment" && e.button === 0) {
       if (hitId && elementsMap.has(hitId)) {
-        openNewCommentForBlock(hitId, { precheckSend: false, focusInput: true });
+        const hitDoc = elementsMap.get(hitId);
+        const isThread = hitDoc?.data?.type === "module" && hitDoc.data.kind === "thread";
+        const pt = isThread ? screenToWorld(e.clientX, e.clientY) : null;
+        openNewCommentForBlock(hitId, {
+          precheckSend: false,
+          focusInput: true,
+          ...(pt ? { at: { x: Math.round(pt.x), y: Math.round(pt.y) } } : {}),
+        });
       } else {
         const pt = screenToWorld(e.clientX, e.clientY);
         openNewBlankComment(pt.x, pt.y);
@@ -38905,6 +40360,9 @@ function pushAside(area, box, others) {
 
     const allMovable = Array.from(new Set([...movableIds, ...extraMoveIds]));
     const allMovableSet = new Set(allMovable);
+    if (moduleOldPreview && allMovableSet.has(moduleOldPreview.docId)) {
+      exitModuleHistoryPreview({ rerender: true });
+    }
     const originals = new Map();
     for (const id of allMovable) {
       const item = elementsMap.get(id);
@@ -39989,6 +41447,7 @@ function pushAside(area, box, others) {
     // 弹窗开着时按键不归画布管（不然按删除键会删掉背后选中的块）；Esc 由下面统一关弹窗，分享自己管
     const modal = document.querySelector(".b2-modal-dialog:not([hidden])");
     if (modal && (modal === shareEls.dialog || e.key !== "Escape")) return;
+    if (threadPopoverState && threadPopoverEl && !threadPopoverEl.hidden && e.target instanceof Element && threadPopoverEl.contains(e.target) && e.key !== "Escape") return;
 
     const mod = e.metaKey || e.ctrlKey;
 
@@ -40050,6 +41509,7 @@ function pushAside(area, box, others) {
 
     // Space hold for temporary pan (N17/N19)
     if (e.code === "Space" && !mod && !e.altKey) {
+      if (e.target instanceof Element && e.target.closest(".wb-thread-node, .wb-thread-dot, #thread-popover, .fb-ver-group")) return;
       e.preventDefault();
       if (followingAgent) stopFollowingAgent(true);
       if (!spacePressed) {
@@ -40131,6 +41591,16 @@ function pushAside(area, box, others) {
     }
 
     if (e.key === "Escape") {
+      if (threadPopoverState && threadPopoverEl && !threadPopoverEl.hidden) {
+        e.preventDefault();
+        closeThreadPopover({ restoreFocus: true });
+        return;
+      }
+      if (moduleOldPreview) {
+        e.preventDefault();
+        exitModuleHistoryPreview({ rerender: true });
+        return;
+      }
       if (!codeRefPopoverEl.hidden) {
         closeCodeRefPopover();
         return;
@@ -40323,6 +41793,7 @@ function pushAside(area, box, others) {
     renderSheetZoneBar();
     applyCamera();
     syncChrome();
+    if (threadPopoverState && threadPopoverEl && !threadPopoverEl.hidden) positionThreadPopover();
     if (!editState) {
       if (commentUi.open) ensureCommentAnchorVisible();
       else scheduleEnsureSelectedVisible();
@@ -40782,6 +42253,10 @@ function pushAside(area, box, others) {
     commentsMap.clear();
     claimActivity.clear();
     claimWriters.clear();
+    closeThreadPopover({ restoreFocus: false });
+    moduleOldPreview = null;
+    moduleVersionsCache.clear();
+    moduleVersionSnapshotCache.clear();
 
     for (const doc of allDocs) {
       if (!doc || !doc.doc_id) continue;
@@ -40991,6 +42466,11 @@ function pushAside(area, box, others) {
             offscreenAgentIds.delete(row.doc_id);
           }
           targetMap.delete(row.doc_id);
+          if (row.collection === "elements") {
+            moduleVersionsCache.delete(row.doc_id);
+            if (moduleOldPreview?.docId === row.doc_id) exitModuleHistoryPreview({ rerender: false });
+            if (threadPopoverState?.docId === row.doc_id) closeThreadPopover({ restoreFocus: false });
+          }
           if (row.collection === "board" && row.doc_id.startsWith("claim-")) {
             claimActivity.delete(row.doc_id);
           }
@@ -41048,6 +42528,12 @@ function pushAside(area, box, others) {
           if (row.collection === "elements") {
             const lbl = extractCleanFirstLine(nextEntry);
             if (lbl) deletedBlockLabelCache.set(row.doc_id, lbl);
+            if (existing?.data?.type === "module" || nextData?.type === "module") {
+              moduleVersionsCache.delete(row.doc_id);
+              if (moduleOldPreview?.docId === row.doc_id) {
+                exitModuleHistoryPreview({ rerender: false });
+              }
+            }
           }
 
           if (
@@ -41370,6 +42856,9 @@ function pushAside(area, box, others) {
     moduleDomCache.clear();
     renderSyncBar();
     renderAll();
+    if (threadPopoverState && threadPopoverEl && !threadPopoverEl.hidden) {
+      renderThreadPopover();
+    }
     if (share) {
       const prevIdx = Number(shareEls.scope.value) || 0;
       share.scopes = shareScopes();
