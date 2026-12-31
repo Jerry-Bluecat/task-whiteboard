@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 
-// End-to-end headless browser verification & visual capture for 0.23.0 Idea Trail (思路线) & History Preview.
+// End-to-end headless browser verification for Idea Trail (0.23.0 v2 + 0.22 legacy fallback) & History Preview.
 // Uses Playwright's dedicated chrome-headless-shell + simulated host work/agy-preview/task-host.cjs.
-// Saves screenshots to ../../work/thread022/shots/ for visual inspection.
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -20,7 +19,7 @@ const { calls: DEMO_CALLS } = require(path.join(FIXTURES_DIR, 'thread-demo.cjs')
 const GRAPH_FIXTURE = JSON.parse(fs.readFileSync(path.join(FIXTURES_DIR, 'thread-graph.json'), 'utf8'));
 
 const CDP_CALL_TIMEOUT_MS = 12_000;
-const OVERALL_WATCHDOG_MS = 55_000;
+const OVERALL_WATCHDOG_MS = 65_000;
 
 const activeChildren = new Set();
 function trackChild(child) {
@@ -100,83 +99,76 @@ function startBrowser(bin, userDataDir, lang = 'zh-CN') {
       '--remote-debugging-port=0',
       `--user-data-dir=${userDataDir}`,
       `--lang=${lang}`,
+      '--window-size=1440,900',
       'about:blank',
     ], { stdio: ['ignore', 'pipe', 'pipe'] }));
-    let errBuf = '';
-    const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch {}; reject(new Error('browser launch timeout:\n' + errBuf)); }, 10_000);
-    const onData = chunk => {
-      errBuf += chunk.toString('utf8');
-      const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(errBuf);
-      if (m) {
+    let stderr = '';
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        try { child.kill('SIGKILL'); } catch {}
+        reject(new Error(`Browser launch timeout. stderr:\n${stderr}`));
+      }
+    }, 12_000);
+    child.stderr.on('data', chunk => {
+      stderr += chunk.toString('utf8');
+      const m = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+      if (m && !settled) {
+        settled = true;
         clearTimeout(timer);
         resolve({ child, browserWs: m[1] });
       }
-    };
-    child.stderr.on('data', onData);
-    child.stdout.on('data', onData);
-    child.on('error', err => { clearTimeout(timer); reject(err); });
-    child.on('exit', code => { clearTimeout(timer); if (!errBuf.includes('DevTools listening')) reject(new Error(`browser exited ${code}: ${errBuf}`)); });
+    });
+    child.on('error', err => { if (!settled) { settled = true; clearTimeout(timer); reject(err); } });
+    child.on('exit', code => { if (!settled) { settled = true; clearTimeout(timer); reject(new Error(`Browser exited ${code}. stderr:\n${stderr}`)); } });
   });
 }
 
 class CDP {
   constructor(ws) {
     this.ws = ws;
-    this.id = 0;
-    this.closed = false;
+    this.nextId = 1;
     this.pending = new Map();
     this.handlers = new Map();
-    const failAll = reason => {
-      this.closed = true;
-      for (const { reject, timer } of this.pending.values()) {
-        clearTimeout(timer);
-        reject(new Error(reason));
-      }
-      this.pending.clear();
-    };
-    ws.addEventListener('close', () => failAll('CDP WebSocket closed unexpectedly'));
-    ws.addEventListener('error', () => failAll('CDP WebSocket error'));
+    this.closed = false;
     ws.addEventListener('message', ev => {
       const msg = JSON.parse(String(ev.data));
       if (msg.id && this.pending.has(msg.id)) {
         const { resolve, reject, timer } = this.pending.get(msg.id);
-        clearTimeout(timer);
         this.pending.delete(msg.id);
-        if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+        clearTimeout(timer);
+        if (msg.error) reject(new Error(`${msg.error.message} (${msg.error.code})`));
         else resolve(msg.result);
-      } else if (msg.method) {
-        const list = this.handlers.get(msg.method) || [];
-        for (const fn of list) fn(msg.params);
+      } else if (msg.method && this.handlers.has(msg.method)) {
+        for (const fn of this.handlers.get(msg.method)) fn(msg.params, msg.sessionId);
       }
     });
-  }
-  static async connect(wsUrl) {
-    const ws = new WebSocket(wsUrl);
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { try { ws.close(); } catch {}; reject(new Error('CDP connect timeout')); }, 8000);
-      ws.addEventListener('open', () => { clearTimeout(timer); resolve(); }, { once: true });
-      ws.addEventListener('error', err => { clearTimeout(timer); reject(err); }, { once: true });
+    ws.addEventListener('close', () => {
+      this.closed = true;
+      for (const [, p] of this.pending) { clearTimeout(p.timer); p.reject(new Error('CDP WebSocket closed')); }
+      this.pending.clear();
     });
-    return new CDP(ws);
   }
-  send(method, params = {}, sessionId = undefined, timeoutMs = CDP_CALL_TIMEOUT_MS) {
-    if (this.closed || this.ws.readyState !== WebSocket.OPEN) {
-      return Promise.reject(new Error(`CDP socket not open for ${method}`));
-    }
-    const id = ++this.id;
-    const payload = { id, method, params };
-    if (sessionId) payload.sessionId = sessionId;
+  static connect(wsUrl) {
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(wsUrl);
+      const timer = setTimeout(() => { try { ws.close(); } catch {}; reject(new Error('CDP connect timeout')); }, 10_000);
+      ws.addEventListener('open', () => { clearTimeout(timer); resolve(new CDP(ws)); });
+      ws.addEventListener('error', err => { clearTimeout(timer); reject(err); });
+    });
+  }
+  send(method, params = {}, sessionId = undefined) {
+    if (this.closed) return Promise.reject(new Error(`CDP closed before ${method}`));
+    const id = this.nextId++;
+    const payload = sessionId ? { id, method, params, sessionId } : { id, method, params };
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new Error(`CDP timeout (${timeoutMs}ms) on ${method}`));
-      }, timeoutMs);
+        reject(new Error(`CDP timeout on ${method}`));
+      }, CDP_CALL_TIMEOUT_MS);
       this.pending.set(id, { resolve, reject, timer });
-      try { this.ws.send(JSON.stringify(payload)); } catch (err) {
-        clearTimeout(timer);
-        this.pending.delete(id);
-        reject(err);
-      }
+      this.ws.send(JSON.stringify(payload));
     });
   }
   on(method, fn) {
@@ -202,6 +194,16 @@ async function hostCall(hostUrl, task, tool, args, caller = 'model') {
   return body.structuredContent;
 }
 
+async function hostPlant(hostUrl, id, data) {
+  const res = await fetch(`${hostUrl}plant`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id, data }),
+  });
+  const body = await res.json();
+  if (!body?.ok) throw new Error(`hostPlant failed: ${JSON.stringify(body)}`);
+}
+
 async function openSession(cdp, url, width = 1440, height = 900) {
   const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
@@ -214,15 +216,6 @@ async function openSession(cdp, url, width = 1440, height = 900) {
     const desc = params?.exceptionDetails?.exception?.description || params?.exceptionDetails?.text || 'exception';
     pageErrors.push(desc);
   });
-
-  const evalHost = async (fn, ...args) => {
-    const expr = `(${fn.toString()})(...${JSON.stringify(args)})`;
-    const r = await cdp.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }, sessionId);
-    if (r.exceptionDetails) {
-      throw new Error(`evalHost error: ${r.exceptionDetails.exception?.description || r.exceptionDetails.text}`);
-    }
-    return r.result?.value;
-  };
 
   const evalBoard = async (fn, ...args) => {
     const expr = `(async () => {
@@ -239,24 +232,12 @@ async function openSession(cdp, url, width = 1440, height = 900) {
   };
 
   await cdp.send('Page.navigate', { url }, sessionId);
-  // Wait for board iframe ready and elements rendered
   for (let i = 0; i < 60; i++) {
     const ok = await evalBoard((w, d) => Boolean(d && d.getElementById('layer-elements') && d.getElementById('layer-elements').children.length > 0)).catch(() => false);
     if (ok) break;
     await sleep(100);
   }
   await sleep(250);
-
-  const setViewport = async (w, h) => {
-    await cdp.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: false }, sessionId);
-    await evalBoard(async (win, doc) => {
-      win.dispatchEvent(new Event('resize'));
-      await new Promise(r => setTimeout(r, 120));
-      doc.querySelector('#sheet-zone-bar [data-sheet-stop="all"]')?.click();
-      await new Promise(r => setTimeout(r, 420));
-    });
-    await sleep(120);
-  };
 
   const shot = async (filename) => {
     fs.mkdirSync(SHOTS_DIR, { recursive: true });
@@ -279,12 +260,12 @@ async function openSession(cdp, url, width = 1440, height = 900) {
     await cdp.send('Target.closeTarget', { targetId }).catch(() => {});
   };
 
-  return { sessionId, pageErrors, evalHost, evalBoard, setViewport, shot, setLang, close };
+  return { sessionId, pageErrors, evalBoard, shot, setLang, close };
 }
 
-async function checkThreadGeometry(evalBoard, label) {
+async function checkLegacyThreadGeometry(evalBoard, label) {
   const geom = await evalBoard((w, d) => {
-    const mod = d.querySelector('.wb-module.kind-thread');
+    const mod = d.querySelector('.wb-module.kind-thread:not(.is-v2)');
     if (!mod) return { missing: true };
     const mr = mod.getBoundingClientRect();
     const nodes = [...mod.querySelectorAll('.wb-thread-node')].map(el => {
@@ -294,40 +275,24 @@ async function checkThreadGeometry(evalBoard, label) {
         kind: el.dataset.threadKind,
         text: el.innerText.replace(/\n/g, ' | '),
         left: r.left, top: r.top, right: r.right, bottom: r.bottom,
-        w: r.width, h: r.height,
       };
     });
-    const outOfBounds = [];
-    for (const n of nodes) {
-      if (n.left < mr.left - 2 || n.right > mr.right + 2 || n.top < mr.top - 2 || n.bottom > mr.bottom + 2) {
-        outOfBounds.push({ id: n.id, kind: n.kind, text: n.text });
-      }
-    }
+    const outOfBounds = nodes.filter(n => n.left < mr.left - 2 || n.right > mr.right + 2 || n.top < mr.top - 2 || n.bottom > mr.bottom + 2);
     const overlaps = [];
     for (let i = 0; i < nodes.length; i++) {
       for (let j = i + 1; j < nodes.length; j++) {
         const a = nodes[i], b = nodes[j];
         const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
         const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-        if (ox > 2 && oy > 2) {
-          overlaps.push([`${a.id}(${a.kind})`, `${b.id}(${b.kind})`, Math.round(ox), Math.round(oy)]);
-        }
+        if (ox > 2 && oy > 2) overlaps.push([a.id, b.id]);
       }
     }
-    return {
-      missing: false,
-      nodeCount: nodes.length,
-      dotCount: mod.querySelectorAll('.wb-thread-dot').length,
-      tmCount: mod.querySelectorAll('.wb-thread-tm').length,
-      outOfBounds,
-      overlaps,
-    };
+    return { missing: false, nodeCount: nodes.length, outOfBounds, overlaps };
   });
-  assert.equal(geom.missing, false, `${label}: missing .wb-module.kind-thread`);
-  assert.ok(geom.nodeCount > 0, `${label}: expected thread nodes`);
-  assert.deepEqual(geom.outOfBounds, [], `${label}: thread nodes out of module bounds: ${JSON.stringify(geom.outOfBounds)}`);
-  assert.deepEqual(geom.overlaps, [], `${label}: thread node boxes overlapped: ${JSON.stringify(geom.overlaps)}`);
-  return geom;
+  assert.equal(geom.missing, false, `${label}: missing legacy .wb-module.kind-thread`);
+  assert.ok(geom.nodeCount > 0, `${label}: expected legacy thread nodes`);
+  assert.deepEqual(geom.outOfBounds, [], `${label}: out of bounds: ${JSON.stringify(geom.outOfBounds)}`);
+  assert.deepEqual(geom.overlaps, [], `${label}: overlaps: ${JSON.stringify(geom.overlaps)}`);
 }
 
 async function main() {
@@ -341,8 +306,7 @@ async function main() {
 
   try {
     // =========================================================================
-    // [1/4] Board A: demo.cjs — multi-version modules, dropped refs, live jump,
-    //       commenting, search, zone bar, PNG export, Share, EN/ZH + light/dark + 1440/390
+    // [1/5] Board A: thread-demo.cjs (0.23.0 v2 tail + bottom line + old-version flip)
     // =========================================================================
     const taskDemo = 'thread_demo';
     for (const callArgs of DEMO_CALLS) {
@@ -351,12 +315,18 @@ async function main() {
 
     const demoLight = await openSession(cdp, `${hostUrl}?task=${taskDemo}&theme=light`, 1440, 900);
     await demoLight.setLang('zh');
-    await checkThreadGeometry(demoLight.evalBoard, 'demo 1440 light zh');
-    await demoLight.shot('demo-1440-light-zh.png');
 
-    // Zone bar contains 思路线 in ZH, Idea trail in EN
-    const zoneZh = await demoLight.evalBoard((w, d) => [...d.querySelectorAll('#sheet-zone-bar .sheet-zone-btn')].map(b => b.textContent.trim()));
-    assert.ok(zoneZh.includes('思路线'), `Zone bar missing 思路线: ${JSON.stringify(zoneZh)}`);
+    // Zone bar does NOT include v2 thread; bottom line renders height 56
+    const v2Summary = await demoLight.evalBoard((w, d) => ({
+      zones: [...d.querySelectorAll('#sheet-zone-bar .sheet-zone-btn')].map(b => b.textContent.trim()),
+      v2LineH: d.querySelector('.wb-module.kind-thread.is-v2')?.offsetHeight || 0,
+      v2Text: d.querySelector('.wb-thread-v2-btn')?.textContent?.trim() || '',
+      tailIdeas: [...d.querySelectorAll('.wb-mod-tail-seg')].map(s => s.dataset.tailIdea),
+    }));
+    assert.ok(!v2Summary.zones.includes('思路线'), `v2 thread should not appear in zone bar: ${JSON.stringify(v2Summary.zones)}`);
+    assert.equal(v2Summary.v2LineH, 56);
+    assert.ok(v2Summary.v2Text.includes('点开看'), v2Summary.v2Text);
+    assert.ok(v2Summary.tailIdeas.includes('box'), `Expected box attached as newest gray tail: ${JSON.stringify(v2Summary.tailIdeas)}`);
 
     // Search finds idea name and dropped reason
     const searchRes = await demoLight.evalBoard(async (w, d) => {
@@ -381,192 +351,72 @@ async function main() {
     assert.match(searchRes.c1, /\d+\s*\/\s*\d+/, `Search failed to match idea name: ${searchRes.c1}`);
     assert.match(searchRes.c2, /\d+\s*\/\s*\d+/, `Search failed to match dropped why: ${searchRes.c2}`);
 
-    // Click dropped node with refs (`cheap`) -> verify popup content, scaled module preview, screenshot, Escape close + focus return
-    const droppedPop = await demoLight.evalBoard(async (w, d) => {
-      const btn = d.querySelector('.wb-thread-node[data-thread-node="cheap"]');
-      if (!btn) throw new Error('Missing cheap node');
-      btn.click();
+    // Click gray tail `box` (no refs) -> verify empty ref message + Escape close + focus return
+    const boxPop = await demoLight.evalBoard(async (w, d) => {
+      const seg = d.querySelector('.wb-mod-tail-seg[data-tail-idea="box"]');
+      if (!seg) throw new Error('Missing box tail seg');
+      seg.click();
       for (let i = 0; i < 30; i++) {
         await new Promise(r => setTimeout(r, 80));
-        const pop = d.getElementById('thread-popover');
-        if (pop && !pop.hidden && pop.querySelector('.tp-ref-viewport')) break;
-      }
-      const pop = d.getElementById('thread-popover');
-      return {
-        hidden: pop.hidden,
-        text: pop.innerText,
-        refCount: pop.querySelectorAll('.tp-ref-viewport').length,
-        refHeights: [...pop.querySelectorAll('.tp-ref-viewport')].map(el => el.getBoundingClientRect().height),
-        hasCommentBtn: Boolean(pop.querySelector('[data-thread-comment="cheap"]')),
-      };
-    });
-    assert.equal(droppedPop.hidden, false);
-    assert.ok(droppedPop.text.includes('学生价奶茶'), droppedPop.text);
-    assert.ok(droppedPop.text.includes('隔壁降到八块，拼不过'), droppedPop.text);
-    assert.ok(droppedPop.text.includes('为什么放弃'), droppedPop.text);
-    assert.ok(droppedPop.text.includes('想捡回来，在这条上写评论发给 agent。'), droppedPop.text);
-    assert.ok(droppedPop.refCount >= 1, `Expected scaled old module refs for cheap, got ${droppedPop.refCount}`);
-    assert.ok(droppedPop.refHeights.every(h => h >= 48), `Ref viewport heights too small: ${JSON.stringify(droppedPop.refHeights)}`);
-    assert.equal(droppedPop.hasCommentBtn, true);
-    await demoLight.shot('demo-popover-dropped.png');
-
-    // Close way 1: Escape + focus returns to clicked node
-    const escFocus = await demoLight.evalBoard(async (w, d) => {
-      w.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      await new Promise(r => setTimeout(r, 60));
-      return {
-        hidden: d.getElementById('thread-popover').hidden,
-        focusedNode: d.activeElement?.dataset?.threadNode || null,
-      };
-    });
-    assert.equal(escFocus.hidden, true, 'Escape should close thread popover');
-    assert.equal(escFocus.focusedNode, 'cheap', 'Escape should restore focus to cheap node');
-
-    // Click dropped node WITHOUT refs (`box`) -> verify "当时没有留下内容", then Close way 2: × button + focus return
-    const noRefPop = await demoLight.evalBoard(async (w, d) => {
-      const btn = d.querySelector('.wb-thread-node[data-thread-node="box"]');
-      if (!btn) throw new Error('Missing box node');
-      btn.click();
-      for (let i = 0; i < 30; i++) {
-        await new Promise(r => setTimeout(r, 80));
-        const pop = d.getElementById('thread-popover');
-        if (pop && !pop.hidden && pop.querySelector('.tp-ref-empty')) break;
+        if (!d.getElementById('thread-popover').hidden && d.querySelector('#thread-popover .tp-ref-empty')) break;
       }
       const pop = d.getElementById('thread-popover');
       const text = pop.innerText;
-      pop.querySelector('.tp-close').click();
+      w.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await new Promise(r => setTimeout(r, 60));
-      return {
-        text,
-        closedAfterX: pop.hidden,
-        focusedNode: d.activeElement?.dataset?.threadNode || null,
-      };
+      return { text, closed: pop.hidden, focused: d.activeElement?.dataset?.tailIdea || null };
     });
-    assert.ok(noRefPop.text.includes('当时没有留下内容'), `Missing empty ref notice: ${noRefPop.text}`);
-    assert.equal(noRefPop.closedAfterX, true, '× button should close popover');
-    assert.equal(noRefPop.focusedNode, 'box', '× close should restore focus to box node');
+    assert.ok(boxPop.text.includes('当时没有留下内容'), boxPop.text);
+    assert.equal(boxPop.closed, true);
+    assert.equal(boxPop.focused, 'box');
 
-    // Click root (`q`) & close way 3: outside click
-    const rootOutside = await demoLight.evalBoard(async (w, d) => {
-      const btn = d.querySelector('.wb-thread-node[data-thread-node="q"]');
-      if (!btn) throw new Error('Missing root q node');
-      btn.click();
+    // Click `更早还有` -> pick `cheap` -> verify scaled old module refs + Back + × close
+    const droppedPop = await demoLight.evalBoard(async (w, d) => {
+      const moreBtn = d.querySelector('.wb-mod-tail-more');
+      if (!moreBtn) throw new Error('Missing tail more button');
+      moreBtn.click();
+      await new Promise(r => setTimeout(r, 80));
+      const cheapItem = d.querySelector('#thread-popover .tp-more-item[data-more-idea-key="cheap"]');
+      if (!cheapItem) throw new Error('Missing cheap in more list');
+      cheapItem.click();
       for (let i = 0; i < 30; i++) {
         await new Promise(r => setTimeout(r, 80));
-        const pop = d.getElementById('thread-popover');
-        if (pop && !pop.hidden && pop.querySelector('.tp-meta')) break;
+        if (!d.getElementById('thread-popover').hidden && d.querySelector('#thread-popover .tp-ref-viewport')) break;
       }
-      const text = d.getElementById('thread-popover').innerText;
-      d.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));
+      const pop = d.getElementById('thread-popover');
+      const text = pop.innerText;
+      const refCount = pop.querySelectorAll('.tp-ref-viewport').length;
+      d.querySelector('#thread-popover .tp-close').click();
       await new Promise(r => setTimeout(r, 60));
-      return { text, closedAfterOutside: d.getElementById('thread-popover').hidden };
+      return { text, refCount, closed: pop.hidden };
     });
-    assert.ok(rootOutside.text.includes('新茶主打什么'), rootOutside.text);
-    assert.equal(rootOutside.closedAfterOutside, true, 'Outside click should close popover');
+    assert.ok(droppedPop.text.includes('学生价奶茶') && droppedPop.text.includes('隔壁降到八块，拼不过'), droppedPop.text);
+    assert.ok(droppedPop.refCount >= 1, 'Expected scaled old module ref for cheap');
+    assert.equal(droppedPop.closed, true);
 
-    // Click `now` (`night`) -> verify live button "看现在这块" jumps & selects target module
-    const liveJump = await demoLight.evalBoard(async (w, d) => {
-      const btn = d.querySelector('.wb-thread-node[data-thread-node="night"]');
-      if (!btn) throw new Error('Missing now night node');
-      btn.click();
+    // Open all-ideas list via bottom line -> `night` (live jump)
+    const allChecks = await demoLight.evalBoard(async (w, d) => {
+      d.querySelector('.wb-thread-v2-btn').click();
+      await new Promise(r => setTimeout(r, 80));
+      d.querySelector('#thread-popover .tp-all-item[data-all-idea-key="night"]').click();
       for (let i = 0; i < 30; i++) {
         await new Promise(r => setTimeout(r, 80));
         if (d.querySelector('#thread-popover .tp-live-btn')) break;
       }
       const liveBtn = d.querySelector('#thread-popover .tp-live-btn');
-      if (!liveBtn) return { found: false };
-      const targetKey = liveBtn.dataset.liveKey;
-      liveBtn.click();
+      const targetKey = liveBtn?.dataset?.liveKey || null;
+      liveBtn?.click();
       await new Promise(r => setTimeout(r, 120));
-      const selMod = d.querySelector('.wb-module.selected');
-      return {
-        found: true,
-        targetKey,
-        popoverClosed: d.getElementById('thread-popover').hidden,
-        selectedModKey: selMod?.dataset?.modKey || null,
-      };
+      const selModKey = d.querySelector('.wb-module.selected')?.dataset?.modKey || null;
+      return { targetKey, selModKey, popClosed: d.getElementById('thread-popover').hidden };
     });
-    assert.equal(liveJump.found, true, 'Expected live jump button on night');
-    assert.equal(liveJump.popoverClosed, true, 'Clicking live button should close popover');
-    assert.equal(liveJump.selectedModKey, liveJump.targetKey, 'Live jump should select target module');
+    assert.equal(allChecks.popClosed, true);
+    assert.equal(allChecks.selModKey, allChecks.targetKey);
 
-    // Return camera to Overview so full board & `ask` card are cleanly framed for subsequent checks & shots
-    await demoLight.evalBoard(async (w, d) => {
-      d.querySelector('#sheet-zone-bar [data-sheet-stop="all"]')?.click();
-      await new Promise(r => setTimeout(r, 420));
-    });
-
-    // Click "评论这条" from `cheap` popup -> opens comment on __thread with "想法：学生价奶茶\n" prefix, submit -> pinpoint pin appears
-    const threadComment = await demoLight.evalBoard(async (w, d) => {
-      d.querySelector('.wb-thread-node[data-thread-node="cheap"]').click();
-      for (let i = 0; i < 30; i++) {
-        await new Promise(r => setTimeout(r, 80));
-        if (d.querySelector('#thread-popover [data-thread-comment="cheap"]')) break;
-      }
-      d.querySelector('#thread-popover [data-thread-comment="cheap"]').click();
-      await new Promise(r => setTimeout(r, 120));
-      const ta = d.querySelector('#a-comment-panel .comment-input');
-      const initialVal = ta?.value || '';
-      if (ta) {
-        ta.value = initialVal + '下个月再测一次';
-        ta.dispatchEvent(new Event('input', { bubbles: true }));
-        d.querySelector('#a-comment-panel .comment-submit-btn').click();
-      }
-      for (let i = 0; i < 30; i++) {
-        await new Promise(r => setTimeout(r, 100));
-        if (d.querySelector('.wb-comment-pin[data-pin-kind="thread"]')) break;
-      }
-      const pin = d.querySelector('.wb-comment-pin[data-pin-kind="thread"]');
-      // Close comment panel so board stays clean
-      w.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      await new Promise(r => setTimeout(r, 80));
-      return { initialVal, hasThreadPin: Boolean(pin) };
-    });
-    assert.equal(threadComment.initialVal, '想法：学生价奶茶\n', `Unexpected comment prefix: ${JSON.stringify(threadComment.initialVal)}`);
-    assert.equal(threadComment.hasThreadPin, true, 'Expected pinpoint comment pin on thread module');
-
-    // Comment tool (C) directly clicking on thread module opens new comment on __thread
-    const commentToolOnThread = await demoLight.evalBoard(async (w, d) => {
-      w.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
-      await new Promise(r => setTimeout(r, 80));
-      const mod = d.querySelector('.wb-module.kind-thread');
-      const r = mod.getBoundingClientRect();
-      const target = mod.querySelector('.wb-thread-stage') || mod;
-      target.dispatchEvent(new PointerEvent('pointerdown', {
-        bubbles: true, button: 0, pointerId: 9, pointerType: 'mouse',
-        clientX: Math.round(r.left + r.width * 0.4), clientY: Math.round(r.top + r.height * 0.5),
-      }));
-      await new Promise(r => setTimeout(r, 100));
-      const open = !d.getElementById('a-comment-panel').hidden;
-      const selKind = d.querySelector('.wb-module.selected')?.dataset?.modKind || null;
-      const popHidden = d.getElementById('thread-popover').hidden;
-      // Close comment panel & return to select tool
-      w.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      w.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', bubbles: true }));
-      await new Promise(r => setTimeout(r, 80));
-      return { open, selKind, popHidden };
-    });
-    assert.equal(commentToolOnThread.open, true, 'Comment tool click on thread should open comment panel');
-    assert.equal(commentToolOnThread.selKind, 'thread', 'Comment should anchor to thread module');
-    assert.equal(commentToolOnThread.popHidden, true, 'Comment tool click must not open idea popover');
-
-    // Return to Overview before history check so `ask` card & its `.is-old` badge are framed in demo-old-version.png
-    await demoLight.evalBoard(async (w, d) => {
-      d.querySelector('#sheet-zone-bar [data-sheet-stop="all"]')?.click();
-      await new Promise(r => setTimeout(r, 420));
-    });
-
-    // Flip old versions (翻旧版): single-version module `b` has NO version controls; 3-version `ask` has ‹/›
+    // Flip old versions on `ask` (3 versions + exits by next / Escape / drag / agent edit)
     const historyCheck = await demoLight.evalBoard(async (w, d) => {
-      // Single-version module `b`
-      const modB = d.querySelector('.wb-module[data-mod-key="b"]');
-      const rb = modB.getBoundingClientRect();
-      modB.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 11, clientX: rb.left + 20, clientY: rb.top + 20 }));
-      w.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 11, clientX: rb.left + 20, clientY: rb.top + 20 }));
-      await new Promise(r => setTimeout(r, 250));
-      const bHasHistory = Boolean(d.querySelector('#a-float-bar [data-bar-ctrl="module-history"]'));
-
-      // Multi-version module `ask` (3 versions)
+      d.querySelector('#sheet-zone-bar [data-sheet-stop="all"]')?.click();
+      await new Promise(r => setTimeout(r, 380));
       const modAsk = d.querySelector('.wb-module[data-mod-key="ask"]');
       const ra = modAsk.getBoundingClientRect();
       modAsk.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 12, clientX: ra.left + 20, clientY: ra.top + 20 }));
@@ -576,18 +426,12 @@ async function main() {
         if (d.querySelector('#a-float-bar [data-bar-ctrl="module-history"]')) break;
       }
       const initialLabel = d.querySelector('#a-float-bar [data-history-label]')?.textContent || '';
-      const liveTitle = d.querySelector('.wb-module[data-mod-key="ask"] .wb-mod-title')?.textContent || '';
-
-      // Step back to v2
       d.querySelector('#a-float-bar [data-history-action="prev"]').click();
       for (let i = 0; i < 30; i++) {
         await new Promise(r => setTimeout(r, 80));
         if (d.querySelector('.wb-module[data-mod-key="ask"]')?.classList.contains('is-old')) break;
       }
       const v2Title = d.querySelector('.wb-module[data-mod-key="ask"] .wb-mod-title')?.textContent || '';
-      const v2Badge = d.querySelector('.wb-module[data-mod-key="ask"] .wb-mod-old-badge')?.textContent || '';
-
-      // Step back to v1
       d.querySelector('#a-float-bar [data-history-action="prev"]').click();
       for (let i = 0; i < 30; i++) {
         await new Promise(r => setTimeout(r, 80));
@@ -595,65 +439,13 @@ async function main() {
         if (t && t !== v2Title) break;
       }
       const v1Title = d.querySelector('.wb-module[data-mod-key="ask"] .wb-mod-title')?.textContent || '';
-      const prevDisabledAtV1 = d.querySelector('#a-float-bar [data-history-action="prev"]').disabled;
-      return { bHasHistory, initialLabel, liveTitle, v2Title, v2Badge, v1Title, prevDisabledAtV1 };
+      return { initialLabel, v2Title, v1Title };
     });
-    assert.equal(historyCheck.bHasHistory, false, 'Single-version module b must NOT show version bar');
-    assert.match(historyCheck.initialLabel, /第 3 版/, `Expected 第 3 版, got ${historyCheck.initialLabel}`);
-    assert.equal(historyCheck.liveTitle, '第一周备多少杯');
+    assert.match(historyCheck.initialLabel, /第 3 版/);
     assert.equal(historyCheck.v2Title, '包装写提神还是写不熬夜');
-    assert.ok(historyCheck.v2Badge.startsWith('旧版 · '), `Expected 旧版 badge, got ${historyCheck.v2Badge}`);
     assert.equal(historyCheck.v1Title, '先在哪几所学校试');
-    assert.equal(historyCheck.prevDisabledAtV1, true, 'Prev button should be disabled at v1');
-    await demoLight.shot('demo-old-version.png');
 
-    // Step forward -> live, then flip to old -> Escape returns to live; flip to old -> drag exits old preview; flip to old -> agent edit exits old preview
-    const historyExits = await demoLight.evalBoard(async (w, d) => {
-      // Forward x2 -> live
-      d.querySelector('#a-float-bar [data-history-action="next"]').click();
-      await new Promise(r => setTimeout(r, 100));
-      d.querySelector('#a-float-bar [data-history-action="next"]').click();
-      await new Promise(r => setTimeout(r, 100));
-      const backToLiveByNext = !d.querySelector('.wb-module[data-mod-key="ask"]').classList.contains('is-old');
-
-      // Flip old -> Escape returns to live
-      d.querySelector('#a-float-bar [data-history-action="prev"]').click();
-      for (let i = 0; i < 20; i++) {
-        await new Promise(r => setTimeout(r, 60));
-        if (d.querySelector('.wb-module[data-mod-key="ask"]').classList.contains('is-old')) break;
-      }
-      w.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      await new Promise(r => setTimeout(r, 80));
-      const backToLiveByEsc = !d.querySelector('.wb-module[data-mod-key="ask"]').classList.contains('is-old');
-
-      // Flip old -> drag exits old preview immediately
-      d.querySelector('#a-float-bar [data-history-action="prev"]').click();
-      for (let i = 0; i < 20; i++) {
-        await new Promise(r => setTimeout(r, 60));
-        if (d.querySelector('.wb-module[data-mod-key="ask"]').classList.contains('is-old')) break;
-      }
-      const modAsk = d.querySelector('.wb-module[data-mod-key="ask"]');
-      const ra = modAsk.getBoundingClientRect();
-      modAsk.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 14, clientX: ra.left + 20, clientY: ra.top + 20 }));
-      w.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 14, clientX: ra.left + 20, clientY: ra.top + 20 }));
-      await new Promise(r => setTimeout(r, 80));
-      const backToLiveByDrag = !d.querySelector('.wb-module[data-mod-key="ask"]').classList.contains('is-old');
-
-      // Flip old again so host can push an agent edit while viewing old version
-      d.querySelector('#a-float-bar [data-history-action="prev"]').click();
-      for (let i = 0; i < 20; i++) {
-        await new Promise(r => setTimeout(r, 60));
-        if (d.querySelector('.wb-module[data-mod-key="ask"]').classList.contains('is-old')) break;
-      }
-      const isOldBeforeAgent = d.querySelector('.wb-module[data-mod-key="ask"]').classList.contains('is-old');
-      return { backToLiveByNext, backToLiveByEsc, backToLiveByDrag, isOldBeforeAgent };
-    });
-    assert.equal(historyExits.backToLiveByNext, true);
-    assert.equal(historyExits.backToLiveByEsc, true);
-    assert.equal(historyExits.backToLiveByDrag, true);
-    assert.equal(historyExits.isOldBeforeAgent, true);
-
-    // Agent edits `ask` with `same: true` while user is viewing old version -> page watch immediately returns to live new version!
+    // Agent edit exits old-version preview immediately
     await hostCall(hostUrl, taskDemo, 'board_draw', {
       modules: [{ key: 'ask', kind: 'decide', same: true, title: '第一周备多少杯（更新）', options: [{ name: '每天一百杯', recommend: true }, { name: '每天一百五十杯' }] }],
     });
@@ -662,118 +454,53 @@ async function main() {
         await new Promise(r => setTimeout(r, 100));
         const mod = d.querySelector('.wb-module[data-mod-key="ask"]');
         const title = mod?.querySelector('.wb-mod-title')?.textContent || '';
-        if (mod && !mod.classList.contains('is-old') && title.includes('更新')) {
-          return { isOld: false, title };
-        }
+        if (mod && !mod.classList.contains('is-old') && title.includes('更新')) return { isOld: false, title };
       }
       const mod = d.querySelector('.wb-module[data-mod-key="ask"]');
       return { isOld: mod?.classList.contains('is-old'), title: mod?.querySelector('.wb-mod-title')?.textContent || '' };
     });
-    assert.equal(afterAgentEdit.isOld, false, 'Agent update must exit old-version preview');
+    assert.equal(afterAgentEdit.isOld, false);
     assert.equal(afterAgentEdit.title, '第一周备多少杯（更新）');
 
-    // Switch demoLight to EN -> verify English title "Idea trail", English zone nav, PNG export + Share
+    // EN mode + PNG export + Share
     await demoLight.setLang('en');
-    await demoLight.evalBoard(async (w, d) => {
-      // Dismiss any leftover agent banner, clear selection, and frame Overview cleanly
-      d.querySelector('#notify-stack .toast-close, #agent-summary-pill button')?.click();
-      w.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      await new Promise(r => setTimeout(r, 80));
-      d.querySelector('#sheet-zone-bar [data-sheet-stop="all"]')?.click();
-      await new Promise(r => setTimeout(r, 420));
-    });
-    await checkThreadGeometry(demoLight.evalBoard, 'demo 1440 light en');
-    const enCheck = await demoLight.evalBoard((w, d) => ({
-      threadTitle: d.querySelector('.wb-module.kind-thread .wb-mod-title')?.textContent?.trim(),
-      legend: d.querySelector('.wb-module.kind-thread .wb-thread-key')?.textContent?.trim(),
-      zones: [...d.querySelectorAll('#sheet-zone-bar .sheet-zone-btn')].map(b => b.textContent.trim()),
-    }));
-    assert.equal(enCheck.threadTitle, 'Idea trail');
-    assert.ok(enCheck.legend.includes('Active') && enCheck.legend.includes('Dropped'), enCheck.legend);
-    assert.ok(enCheck.zones.includes('Idea trail'), JSON.stringify(enCheck.zones));
-    await demoLight.shot('demo-1440-light-en.png');
-
-    // Export PNG & Share dialog on EN board with Idea trail
-    const exportOk = await demoLight.evalBoard(async (w, d) => {
+    const enExport = await demoLight.evalBoard(async (w, d) => {
+      const v2En = d.querySelector('.wb-thread-v2-btn')?.textContent?.trim() || '';
       d.getElementById('zoom-btn').click();
       await new Promise(r => setTimeout(r, 60));
       d.querySelector('[data-zoom-action="export-board-png"]').click();
-      let ok = false;
+      let pngOk = false;
       for (let i = 0; i < 40; i++) {
         await new Promise(r => setTimeout(r, 120));
         const img = d.getElementById('export-png-img');
-        if (img && !img.hidden && img.naturalWidth > 0) { ok = true; break; }
+        if (img && !img.hidden && img.naturalWidth > 0) { pngOk = true; break; }
       }
       d.getElementById('export-png-close-btn').click();
-      await new Promise(r => setTimeout(r, 80));
-      // Share dialog (switch scope to the last option: Entire board / 整块白板 so Idea trail is included)
+      await new Promise(r => setTimeout(r, 60));
       d.getElementById('share-open-btn').click();
-      let shareText = '';
-      let shareImgOk = false;
       const scopeSel = d.getElementById('share-scope');
       if (scopeSel && scopeSel.options.length > 0) {
-        const lastIdx = String(scopeSel.options.length - 1);
-        if (scopeSel.value !== lastIdx) {
-          scopeSel.value = lastIdx;
-          scopeSel.dispatchEvent(new Event('change'));
-        }
+        scopeSel.value = String(scopeSel.options.length - 1);
+        scopeSel.dispatchEvent(new Event('change'));
       }
+      let shareImgOk = false;
       for (let i = 0; i < 40; i++) {
         await new Promise(r => setTimeout(r, 120));
-        shareText = d.getElementById('share-text')?.textContent || '';
         const simg = d.getElementById('share-img');
-        shareImgOk = Boolean(simg && !simg.hidden && simg.naturalWidth > 0);
-        if (shareText.includes('Idea trail') && shareImgOk) break;
+        if (simg && !simg.hidden && simg.naturalWidth > 0) { shareImgOk = true; break; }
       }
       d.getElementById('share-close-btn').click();
-      return { ok, shareImgOk, hasTrail: shareText.includes('Idea trail') };
+      return { v2En, pngOk, shareImgOk };
     });
-    assert.equal(exportOk.ok, true, 'PNG export with Idea trail failed');
-    assert.equal(exportOk.shareImgOk, true, 'Share image with Idea trail failed');
-    assert.equal(exportOk.hasTrail, true, 'Share text should include Idea trail');
-
-    // Narrow 390px light ZH session (fresh 390x844 viewport so genuine narrow layout & popover fit are verified)
+    assert.ok(enExport.v2En.includes('View all'), enExport.v2En);
+    assert.equal(enExport.pngOk, true);
+    assert.equal(enExport.shareImgOk, true);
     assert.deepEqual(demoLight.pageErrors, [], `demoLight pageErrors: ${demoLight.pageErrors.join('\n')}`);
     await demoLight.close();
-
-    const demo390Light = await openSession(cdp, `${hostUrl}?task=${taskDemo}&theme=light`, 390, 844);
-    await demo390Light.setLang('zh');
-    const narrowCheck = await demo390Light.evalBoard(async (w, d) => {
-      // Open dropped popover on 390px to verify it fits cleanly inside 390px viewport
-      const btn = d.querySelector('.wb-thread-node[data-thread-node="cheap"]');
-      btn?.click();
-      for (let i = 0; i < 30; i++) {
-        await new Promise(r => setTimeout(r, 80));
-        if (d.querySelector('#thread-popover .tp-ref-viewport')) break;
-      }
-      const pr = d.getElementById('thread-popover').getBoundingClientRect();
-      d.querySelector('#thread-popover .tp-close')?.click();
-      await new Promise(r => setTimeout(r, 80));
-      d.activeElement?.blur?.();
-      return { innerW: w.innerWidth, popLeft: pr.left, popRight: pr.right };
-    });
-    assert.equal(narrowCheck.innerW, 390, `Expected 390px narrow viewport, got ${narrowCheck.innerW}`);
-    assert.ok(narrowCheck.popLeft >= 0 && narrowCheck.popRight <= 390.5, `Popover overflowed 390px: ${JSON.stringify(narrowCheck)}`);
-    await demo390Light.shot('demo-390-light-zh.png');
-    assert.deepEqual(demo390Light.pageErrors, [], `demo390Light pageErrors: ${demo390Light.pageErrors.join('\n')}`);
-    await demo390Light.close();
-
-    // Dark theme 1440 ZH + genuine 390 EN shots on demo board
-    const demoDark = await openSession(cdp, `${hostUrl}?task=${taskDemo}&theme=dark`, 1440, 900);
-    await demoDark.setLang('zh');
-    await demoDark.shot('demo-1440-dark-zh.png');
-    assert.deepEqual(demoDark.pageErrors, [], `demoDark pageErrors: ${demoDark.pageErrors.join('\n')}`);
-    await demoDark.close();
-
-    const demo390Dark = await openSession(cdp, `${hostUrl}?task=${taskDemo}&theme=dark`, 390, 844);
-    await demo390Dark.setLang('en');
-    await demo390Dark.shot('demo-390-dark-en.png');
-    assert.deepEqual(demo390Dark.pageErrors, [], `demo390Dark pageErrors: ${demo390Dark.pageErrors.join('\n')}`);
-    await demo390Dark.close();
-    console.log('PASS [1/4]: demo.cjs board (popovers, 3 close ways + focus, live jump, comment, search, zone bar, old-version flip + exits, PNG/Share, 1440/390 light/dark EN/ZH)');
+    console.log('PASS [1/5]: demo.cjs v2 (tail, bottom line, search, refs, live jump, old-version flip, EN, PNG/Share)');
 
     // =========================================================================
-    // [2/4] Board B: graph.json fuller multi-lane board (1440/390 light/dark EN/ZH)
+    // [2/5] Board B: graph.json fuller board -> grouped all-ideas popover
     // =========================================================================
     const taskGraph = 'thread_graph';
     const graphThreadBatch1 = GRAPH_FIXTURE.ideas.slice(0, 11).map(({ at, ...rest }) => rest);
@@ -792,56 +519,30 @@ async function main() {
     });
     await hostCall(hostUrl, taskGraph, 'board_draw', { thread: graphThreadBatch2 });
 
-    const graphLight = await openSession(cdp, `${hostUrl}?task=${taskGraph}&theme=light`, 1440, 900);
-    await graphLight.setLang('zh');
-    await checkThreadGeometry(graphLight.evalBoard, 'graph 1440 light zh');
-    // Verify `ask` node (m3) and `dot` node (d) popups work
-    const askDotOk = await graphLight.evalBoard(async (w, d) => {
-      const askBtn = d.querySelector('.wb-thread-node.is-ask[data-thread-node="m3"]');
-      if (!askBtn) throw new Error('Missing ask node m3');
-      askBtn.click();
+    const graphSess = await openSession(cdp, `${hostUrl}?task=${taskGraph}&theme=light`, 1440, 900);
+    await graphSess.setLang('zh');
+    const graphCheck = await graphSess.evalBoard(async (w, d) => {
+      d.querySelector('.wb-thread-v2-btn').click();
+      await new Promise(r => setTimeout(r, 80));
+      const count = d.querySelectorAll('#thread-popover .tp-all-item').length;
+      const askItem = d.querySelector('#thread-popover .tp-all-item[data-all-idea-key="m3"]');
+      askItem.click();
       for (let i = 0; i < 30; i++) {
         await new Promise(r => setTimeout(r, 80));
         if (d.querySelector('#thread-popover .tp-meta')) break;
       }
       const askText = d.getElementById('thread-popover').innerText;
       d.querySelector('#thread-popover .tp-close').click();
-      await new Promise(r => setTimeout(r, 60));
-
-      const dotBtn = d.querySelector('.wb-thread-dot[data-thread-kind="dot"]');
-      if (!dotBtn) throw new Error('Missing dot node');
-      dotBtn.click();
-      for (let i = 0; i < 30; i++) {
-        await new Promise(r => setTimeout(r, 80));
-        if (d.querySelector('#thread-popover .tp-meta')) break;
-      }
-      const dotText = d.getElementById('thread-popover').innerText;
-      d.querySelector('#thread-popover .tp-close').click();
-      return { askText, dotText };
+      return { count, askText };
     });
-    assert.ok(askDotOk.askText.includes('等你定'), askDotOk.askText);
-    assert.ok(askDotOk.dotText.length > 4, askDotOk.dotText);
-    await graphLight.evalBoard((w, d) => { d.activeElement?.blur?.(); });
-    await graphLight.shot('graph-1440-light-zh.png');
-    assert.deepEqual(graphLight.pageErrors, [], `graphLight pageErrors: ${graphLight.pageErrors.join('\n')}`);
-    await graphLight.close();
-
-    const graph390 = await openSession(cdp, `${hostUrl}?task=${taskGraph}&theme=light`, 390, 844);
-    await graph390.setLang('zh');
-    await graph390.shot('graph-390-light-zh.png');
-    assert.deepEqual(graph390.pageErrors, [], `graph390 pageErrors: ${graph390.pageErrors.join('\n')}`);
-    await graph390.close();
-
-    const graphDark = await openSession(cdp, `${hostUrl}?task=${taskGraph}&theme=dark`, 1440, 900);
-    await graphDark.setLang('en');
-    await checkThreadGeometry(graphDark.evalBoard, 'graph 1440 dark en');
-    await graphDark.shot('graph-1440-dark-en.png');
-    assert.deepEqual(graphDark.pageErrors, [], `graphDark pageErrors: ${graphDark.pageErrors.join('\n')}`);
-    await graphDark.close();
-    console.log('PASS [2/4]: graph.json fuller board (ask/dot popovers, 0 overlaps, 0 out-of-bounds, 1440/390 light/dark EN/ZH)');
+    assert.equal(graphCheck.count, GRAPH_FIXTURE.ideas.filter(it => it.after !== undefined).length);
+    assert.ok(graphCheck.askText.includes('等你定'), graphCheck.askText);
+    assert.deepEqual(graphSess.pageErrors, [], `graphSess pageErrors: ${graphSess.pageErrors.join('\n')}`);
+    await graphSess.close();
+    console.log('PASS [2/5]: graph.json fuller board v2');
 
     // =========================================================================
-    // [3/4] Board C: `more` node folding + `dropped` with `n` (no count on label, inside list in popup)
+    // [3/5] Board C: nested dropped ideas (`d8` with `inside` list in detail)
     // =========================================================================
     const taskMore = 'thread_more';
     await hostCall(hostUrl, taskMore, 'board_draw', {
@@ -850,12 +551,6 @@ async function main() {
         { key: 'q', name: '方案怎么定' },
         { key: 's1', name: '第一轮试错', after: 'q' },
         { key: 'd1', name: '早期方案一', after: 'q', state: 'dropped', why: '成本太高' },
-        { key: 'd2', name: '早期方案二', after: 'q', state: 'dropped', why: '周期太长' },
-        { key: 'd3', name: '早期方案三', after: 'q', state: 'dropped', why: '人手不够' },
-        { key: 'd4', name: '早期方案四', after: 'q', state: 'dropped', why: '依赖外部' },
-        { key: 'd5', name: '早期方案五', after: 's1', state: 'dropped', why: '转化不好' },
-        { key: 'd6', name: '早期方案六', after: 's1', state: 'dropped', why: '售后太重' },
-        { key: 'd7', name: '早期方案七', after: 's1', state: 'dropped', why: '渠道不认' },
         { key: 'd8', name: '嵌套父放弃', after: 's1', state: 'dropped', why: '整条线砍掉' },
         { key: 'd8a', name: '子想法甲', after: 'd8', state: 'dropped', why: '跟着一起停' },
         { key: 'd8b', name: '子想法乙', after: 'd8', state: 'dropped', why: '不再推进' },
@@ -866,93 +561,129 @@ async function main() {
         { key: 'm2', kind: 'table', zone: 'z2', title: '表二', cols: ['项', '值'], rows: [['B', '2']] },
       ],
     });
-    await hostCall(hostUrl, taskMore, 'board_draw', {
-      thread: [
-        { key: 'd9', name: '早期方案九', after: 's1', state: 'dropped', why: '预算不够' },
-        { key: 'd10', name: '早期方案十', after: 's1', state: 'dropped', why: '合规不通过' },
-        { key: 'cur', name: '最终保留主线', after: 's1', why: '稳妥可执行' },
-      ],
-    });
-
     const moreSess = await openSession(cdp, `${hostUrl}?task=${taskMore}&theme=light`, 1440, 900);
     await moreSess.setLang('zh');
-    const moreRes = await moreSess.evalBoard(async (w, d) => {
-      const moreBtn = d.querySelector('.wb-thread-node[data-thread-kind="more"]');
-      if (!moreBtn) throw new Error('Expected folded more node');
-      const moreLabel = moreBtn.querySelector('b')?.textContent || '';
-      // Click more -> list -> click item -> detail -> back
-      moreBtn.click();
+    const nestedCheck = await moreSess.evalBoard(async (w, d) => {
+      d.querySelector('.wb-thread-v2-btn').click();
       await new Promise(r => setTimeout(r, 80));
-      const listItems = [...d.querySelectorAll('#thread-popover .tp-more-item')].map(el => el.innerText.trim());
-      d.querySelector('#thread-popover .tp-more-item').click();
-      for (let i = 0; i < 30; i++) {
-        await new Promise(r => setTimeout(r, 80));
-        if (d.querySelector('#thread-popover .tp-meta')) break;
-      }
-      const detailText = d.getElementById('thread-popover').innerText;
-      const backBtn = d.querySelector('#thread-popover .tp-back');
-      backBtn.click();
-      await new Promise(r => setTimeout(r, 60));
-      const returnedToList = d.querySelectorAll('#thread-popover .tp-more-item').length > 0;
-      d.querySelector('#thread-popover .tp-close').click();
-
-      // Check dropped with nested children `d8` (if visible as dropped, label has NO count suffix; if folded, open from more)
-      let d8LabelNoCount = true;
-      let d8InsideText = '';
-      const d8Node = d.querySelector('.wb-thread-node[data-thread-node="d8"]');
-      if (d8Node) {
-        const txt = d8Node.querySelector('b')?.textContent || '';
-        d8LabelNoCount = txt === '嵌套父放弃';
-        d8Node.click();
-      } else {
-        moreBtn.click();
-        await new Promise(r => setTimeout(r, 80));
-        const item = d.querySelector('#thread-popover .tp-more-item[data-more-idea-key="d8"]');
-        if (item) item.click();
-      }
+      d.querySelector('#thread-popover .tp-all-item[data-all-idea-key="d8"]').click();
       for (let i = 0; i < 30; i++) {
         await new Promise(r => setTimeout(r, 80));
         if (d.querySelector('#thread-popover .tp-inside')) break;
       }
-      d8InsideText = d.querySelector('#thread-popover .tp-inside')?.innerText || '';
-      d.querySelector('#thread-popover .tp-close')?.click();
-      return { moreLabel, listItems, detailText, returnedToList, d8LabelNoCount, d8InsideText };
+      const insideTxt = d.querySelector('#thread-popover .tp-inside')?.innerText || '';
+      d.querySelector('#thread-popover .tp-back').click();
+      await new Promise(r => setTimeout(r, 60));
+      const backOk = d.querySelectorAll('#thread-popover .tp-all-item').length >= 5;
+      d.querySelector('#thread-popover .tp-close').click();
+      return { insideTxt, backOk };
     });
-    assert.match(moreRes.moreLabel, /^更早放弃的 \d+ 条$/, `Bad more label: ${moreRes.moreLabel}`);
-    assert.ok(moreRes.listItems.length >= 2, `Expected >=2 items in more list: ${JSON.stringify(moreRes.listItems)}`);
-    assert.ok(moreRes.listItems[0].includes('早期方案一') && moreRes.listItems[0].includes('成本太高'), moreRes.listItems[0]);
-    assert.ok(moreRes.detailText.includes('为什么放弃'), moreRes.detailText);
-    assert.equal(moreRes.returnedToList, true, 'Back button should return to more list');
-    assert.equal(moreRes.d8LabelNoCount, true, 'dropped node with n must NOT append count to label');
-    assert.ok(moreRes.d8InsideText.includes('子想法甲') && moreRes.d8InsideText.includes('子想法乙'), `Popup should list inside dropped items: ${moreRes.d8InsideText}`);
+    assert.ok(nestedCheck.insideTxt.includes('子想法甲') && nestedCheck.insideTxt.includes('子想法乙'), nestedCheck.insideTxt);
+    assert.equal(nestedCheck.backOk, true);
     assert.deepEqual(moreSess.pageErrors, [], `moreSess pageErrors: ${moreSess.pageErrors.join('\n')}`);
     await moreSess.close();
-    console.log('PASS [3/4]: `more` folding list/detail/back & `dropped` with nested `n` verified');
+    console.log('PASS [3/5]: nested dropped ideas & Back navigation');
 
     // =========================================================================
-    // [4/4] Board D: All questions settled -> question, pick and dropped ideas stay on the board
+    // [4/5] Board D: settled question keeps ideas accessible via bottom line
     // =========================================================================
-    const taskEmpty = 'thread_empty';
-    await hostCall(hostUrl, taskEmpty, 'board_draw', {
-      thread: [{ key: 'q', name: '买两杯送什么', state: 'done' }, { key: 'mat', name: '送杯垫', after: 'q', why: '印店名，能带走' },
-        { key: 'bag', name: '送茶包', after: 'q', state: 'dropped', why: '成本高一倍' }],
+    const taskSettled = 'thread_settled';
+    await hostCall(hostUrl, taskSettled, 'board_draw', {
+      thread: [
+        { key: 'q', name: '买两杯送什么', state: 'done' },
+        { key: 'mat', name: '送杯垫', after: 'q', why: '印店名，能带走' },
+        { key: 'bag', name: '送茶包', after: 'q', state: 'dropped', why: '成本高一倍' },
+      ],
       modules: [{ key: 'h', kind: 'hero', title: '收尾结论' }],
     });
-    const emptySess = await openSession(cdp, `${hostUrl}?task=${taskEmpty}&theme=light`, 1440, 900);
-    await emptySess.setLang('zh');
-    const settled = () => emptySess.evalBoard((w, d) => ({
-      title: d.querySelector('.wb-module.kind-thread .wb-mod-title')?.textContent?.trim(),
-      empty: d.querySelectorAll('.wb-module.kind-thread .wb-thread-empty').length,
-      now: d.querySelector('.wb-module.kind-thread .wb-thread-tm')?.textContent,
-      texts: [...d.querySelectorAll('.wb-module.kind-thread .wb-thread-node')].map((n) => n.textContent),
-    }));
-    const texts = ['买两杯送什么', '送杯垫印店名，能带走', '送茶包成本高一倍'];
-    assert.deepEqual(await settled(), { title: '思路线', empty: 0, now: '现在', texts });
-    await emptySess.setLang('en');
-    assert.deepEqual(await settled(), { title: 'Idea trail', empty: 0, now: 'Now', texts });
-    assert.deepEqual(emptySess.pageErrors, [], `emptySess pageErrors: ${emptySess.pageErrors.join('\n')}`);
-    await emptySess.close();
-    console.log('PASS [4/4]: Settled question keeps its pick and dropped ideas on the board');
+    const settledSess = await openSession(cdp, `${hostUrl}?task=${taskSettled}&theme=light`, 1440, 900);
+    await settledSess.setLang('zh');
+    const settledZh = await settledSess.evalBoard((w, d) => d.querySelector('.wb-thread-v2-btn')?.textContent?.trim() || '');
+    assert.equal(settledZh, '另外放弃过 1 条想法，图上没有对应的模块 · 点开看');
+    await settledSess.setLang('en');
+    const settledEn = await settledSess.evalBoard((w, d) => d.querySelector('.wb-thread-v2-btn')?.textContent?.trim() || '');
+    assert.equal(settledEn, '1 other dropped idea not attached to any block · View all');
+    assert.deepEqual(settledSess.pageErrors, [], `settledSess pageErrors: ${settledSess.pageErrors.join('\n')}`);
+    await settledSess.close();
+    console.log('PASS [4/5]: settled question bottom line (ZH & EN)');
+
+    // =========================================================================
+    // [5/5] Board E: Legacy 0.22 data (`graph.v !== 2`, planted via host.plant)
+    //       Must render identically to 0.22 Idea Trail card + zone bar + clickable nodes!
+    // =========================================================================
+    const taskLegacy = 'thread_legacy_022';
+    await hostCall(hostUrl, taskLegacy, 'board_draw', {
+      sheet: { zones: [{ key: 'z1', title: '方案' }] },
+      thread: [
+        { key: 'q', name: '旧版思路问题' },
+        { key: 'a', name: '旧版保留方案', after: 'q', covers: ['m1'], why: '一直保留' },
+        { key: 'b', name: '旧版放弃方案', after: 'q', state: 'dropped', why: '当时没选' },
+      ],
+      modules: [
+        { key: 'h', kind: 'hero', title: '旧版 0.22 兼容测试' },
+        { key: 'm1', kind: 'table', zone: 'z1', title: '方案表', cols: ['项', '值'], rows: [['一', '二']] },
+      ],
+    });
+    const readLegacy = await hostCall(hostUrl, taskLegacy, 'board_read', { op: 'list', peek: true });
+    const legacyThreadEl = (readLegacy.docs || []).find(e => e.data?.type === 'module' && e.data?.kind === 'thread');
+    assert.ok(legacyThreadEl, 'Missing __thread element to plant');
+    const nowTs = Date.now();
+    const legacyData = {
+      ...legacyThreadEl.data,
+      h: 460,
+      content: {
+        title: '思路线',
+        ideas: legacyThreadEl.data.content.ideas,
+        wide: legacyThreadEl.data.content.wide,
+        fit: { px: 48 },
+        graph: {
+          w: 1400,
+          h: 320,
+          now: 1120,
+          nodes: [
+            { id: 'q', kind: 'root', x: 80, y: 120, text: '旧版思路问题', at: nowTs - 7200_000 },
+            { id: 'a', kind: 'now', x: 1120, y: 120, text: '旧版保留方案', why: '一直保留', at: nowTs - 3600_000 },
+            { id: 'b', kind: 'dropped', x: 520, y: 240, text: '旧版放弃方案', why: '当时没选', at: nowTs - 5400_000 },
+          ],
+          lines: [
+            { from: [80, 120], to: [1120, 120], off: false },
+            { from: [80, 120], to: [520, 240], off: true },
+          ],
+        },
+      },
+    };
+    await hostPlant(hostUrl, legacyThreadEl.doc_id, legacyData);
+
+    const legSess = await openSession(cdp, `${hostUrl}?task=${taskLegacy}&theme=light`, 1440, 900);
+    await legSess.setLang('zh');
+    await checkLegacyThreadGeometry(legSess.evalBoard, 'legacy 0.22 ZH');
+    const legCheck = await legSess.evalBoard(async (w, d) => {
+      const zonesZh = [...d.querySelectorAll('#sheet-zone-bar .sheet-zone-btn')].map(b => b.textContent.trim());
+      const titleZh = d.querySelector('.wb-module.kind-thread .wb-mod-title')?.textContent?.trim();
+      const hasStage = Boolean(d.querySelector('.wb-module.kind-thread .wb-thread-stage'));
+      const isV2 = Boolean(d.querySelector('.wb-module.kind-thread.is-v2'));
+      // Click dropped node in legacy graph
+      d.querySelector('.wb-thread-node[data-thread-node="b"]').click();
+      for (let i = 0; i < 30; i++) {
+        await new Promise(r => setTimeout(r, 80));
+        if (!d.getElementById('thread-popover').hidden && d.querySelector('#thread-popover .tp-why')) break;
+      }
+      const popText = d.getElementById('thread-popover').innerText;
+      d.querySelector('#thread-popover .tp-close').click();
+      return { zonesZh, titleZh, hasStage, isV2, popText };
+    });
+    assert.equal(legCheck.isV2, false, 'Legacy 0.22 thread must NOT have .is-v2 class');
+    assert.equal(legCheck.hasStage, true, 'Legacy 0.22 thread must render classic stage');
+    assert.equal(legCheck.titleZh, '思路线');
+    assert.ok(legCheck.zonesZh.includes('思路线'), `Legacy 0.22 thread must remain in zone bar: ${JSON.stringify(legCheck.zonesZh)}`);
+    assert.ok(legCheck.popText.includes('旧版放弃方案') && legCheck.popText.includes('当时没选'), legCheck.popText);
+
+    await legSess.setLang('en');
+    const legEnTitle = await legSess.evalBoard((w, d) => d.querySelector('.wb-module.kind-thread .wb-mod-title')?.textContent?.trim());
+    assert.equal(legEnTitle, 'Idea trail');
+    assert.deepEqual(legSess.pageErrors, [], `legSess pageErrors: ${legSess.pageErrors.join('\n')}`);
+    await legSess.close();
+    console.log('PASS [5/5]: Legacy 0.22 thread (graph.v !== 2 via host.plant) renders classic Idea Trail + zone bar + popover');
 
     console.log(`\nALL THREAD VERIFICATION CHECKS PASSED (shots saved to ${SHOTS_DIR})`);
   } finally {

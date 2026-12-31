@@ -358,9 +358,9 @@ async function main() {
     assert.deepEqual(mainGeomZh.blkKinds, ['text', 'better-label', 'better', 'ask-label', 'ask']);
     await mainLight.shot('digest-1440-light-zh.png');
 
-    // Zone bar: 要求 before 思路线
+    // Zone bar: 要求 is included; 0.23.0 v2 思路线 does NOT enter zone bar
     const zonesZh = await mainLight.evalBoard((w, d) => [...d.querySelectorAll('#sheet-zone-bar .sheet-zone-btn')].map(b => b.textContent.trim()));
-    assert.ok(zonesZh.indexOf('要求') >= 0 && zonesZh.indexOf('思路线') > zonesZh.indexOf('要求'), JSON.stringify(zonesZh));
+    assert.ok(zonesZh.includes('要求') && !zonesZh.includes('思路线'), JSON.stringify(zonesZh));
 
     // Open digest popover via body click -> inspect table groups, ask amber, rules row, uncategorized row, dropped row
     const popState = await mainLight.evalBoard(async (w, d) => {

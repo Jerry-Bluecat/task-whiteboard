@@ -81,6 +81,16 @@
   --mod-ask-bg: #fff4d6;
   --mod-ask-bd: #ecc766;
   --mod-ask-tx: #8c5a00;
+  /* 0.23.0 Split-lines & tail palette (light) */
+  --split-from-bg: #cddaff;
+  --split-tail-bg: #e4e8ee;
+  --split-tail-tx: #5b6575;
+  --split-tail-title: #3b4454;
+  --split-tail-sep: rgba(11, 20, 36, 0.10);
+  --split-card-bd: rgba(11, 20, 36, 0.14);
+  --split-old-bg: #f6f7f9;
+  --split-old-tx: #5b6575;
+  --split-old-bd: #cfd5df;
 }
 :root[data-theme="dark"] {
   --mod-canvas: #0d1015;
@@ -141,6 +151,16 @@
   --mod-ask-bg: #3a2f12;
   --mod-ask-bd: #8a6c22;
   --mod-ask-tx: #ffd97d;
+  /* 0.23.0 Split-lines & tail palette (dark) */
+  --split-from-bg: #1e2d52;
+  --split-tail-bg: #232934;
+  --split-tail-tx: #9aa5b8;
+  --split-tail-title: #d1d8e5;
+  --split-tail-sep: rgba(255, 255, 255, 0.10);
+  --split-card-bd: rgba(255, 255, 255, 0.14);
+  --split-old-bg: #1b2029;
+  --split-old-tx: #9aa5b8;
+  --split-old-bd: #394252;
 }
 
 * {
@@ -6502,6 +6522,235 @@ img.wb-file-thumb {
   pointer-events: none;
   overflow: visible;
 }
+.wb-sheet-split-links {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+.wb-sheet-split-links path.wb-split-link-path {
+  fill: none;
+  stroke: var(--mod-brand);
+  stroke-width: 6;
+  stroke-linecap: butt;
+  stroke-linejoin: round;
+}
+.wb-sheet-split-links path.wb-split-link-tip {
+  fill: var(--mod-brand);
+  stroke: none;
+}
+.wb-sheet-split-links circle.wb-split-link-dot {
+  fill: var(--mod-sheet-bg);
+  stroke: var(--mod-brand);
+  stroke-width: 6;
+}
+
+/* 0.23.0 Gray card (kind: old) & attached from/tail strips */
+.wb-module.kind-old {
+  padding: 18px 28px;
+  background: var(--split-old-bg);
+  color: var(--split-old-tx);
+  box-shadow: 0 0 0 1.5px var(--split-old-bd);
+}
+.wb-mod-old-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+}
+.wb-mod-old-x {
+  flex: 0 0 24px;
+  width: 24px;
+  font-style: normal;
+  font-size: 21px;
+  line-height: 28px;
+  font-weight: 700;
+  color: var(--split-old-tx);
+}
+.wb-mod-old-title {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 21px;
+  line-height: 28px;
+  font-weight: 700;
+  color: var(--split-old-tx);
+  overflow-wrap: anywhere;
+}
+.wb-mod-old-title s {
+  text-decoration-thickness: 2px;
+}
+.wb-module.has-mark-from {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.wb-module.has-mark-tail {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.wb-mod-from {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  box-sizing: border-box;
+  padding: 0 28px;
+  display: flex;
+  align-items: center;
+  background: var(--split-from-bg);
+  color: var(--mod-brand);
+  font-size: 24px;
+  line-height: 34px;
+  font-weight: 600;
+  border-radius: 14px 14px 0 0;
+  overflow: hidden;
+  box-shadow: 0 -0.5px 0 0 var(--split-card-bd), -0.5px 0 0 0 var(--split-card-bd), 0.5px 0 0 0 var(--split-card-bd);
+}
+.wb-mod-from-text {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wb-mod-tail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  box-sizing: border-box;
+  background: var(--split-tail-bg);
+  color: var(--split-tail-tx);
+  border-radius: 0 0 14px 14px;
+  font-size: 24px;
+  line-height: 38px;
+  overflow: hidden;
+  box-shadow: 0 0.5px 0 0 var(--split-card-bd), -0.5px 0 0 0 var(--split-card-bd), 0.5px 0 0 0 var(--split-card-bd), 0 6px 18px -8px rgba(11, 20, 36, 0.14);
+}
+:root[data-theme="dark"] .wb-mod-tail {
+  box-shadow: 0 0.5px 0 0 var(--split-card-bd), -0.5px 0 0 0 var(--split-card-bd), 0.5px 0 0 0 var(--split-card-bd), 0 8px 22px -10px rgba(0, 0, 0, 0.6);
+}
+.wb-module.kind-old .wb-mod-tail {
+  box-shadow: 0 1.5px 0 0 var(--split-old-bd), -1.5px 0 0 0 var(--split-old-bd), 1.5px 0 0 0 var(--split-old-bd);
+}
+.wb-mod-tail-seg {
+  position: relative;
+  box-sizing: border-box;
+  padding: 12px 28px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.wb-mod-tail-seg + .wb-mod-tail-seg {
+  box-shadow: inset 0 1px 0 var(--split-tail-sep);
+}
+.wb-mod-tail-seg:hover {
+  background: color-mix(in srgb, var(--wb-fg) 4%, transparent);
+}
+.wb-mod-tail-seg:focus-visible {
+  outline: 3px solid var(--wb-accent);
+  outline-offset: -3px;
+}
+.wb-mod-tail-row {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.wb-mod-tail-row.is-name {
+  height: 38px;
+  line-height: 38px;
+}
+.wb-mod-tail-row.is-name.has-used {
+  font-weight: 600;
+  color: var(--split-tail-title);
+}
+.wb-mod-tail-row.is-why {
+  height: 38px;
+  line-height: 38px;
+}
+.wb-mod-tail-row.is-why.is-indent {
+  padding-left: 36px;
+}
+.wb-mod-tail-row.is-used {
+  height: 50px;
+  line-height: 50px;
+  margin: 0 -28px;
+  padding: 0 28px;
+  background: var(--split-from-bg);
+  color: var(--mod-brand);
+  font-weight: 600;
+}
+.wb-mod-tail-row.is-cut {
+  height: 42px;
+  line-height: 42px;
+}
+.wb-mod-tail-row.is-rest {
+  height: 42px;
+  line-height: 42px;
+  padding-left: 36px;
+}
+.wb-mod-tail-icon {
+  flex: 0 0 24px;
+  width: 24px;
+  font-style: normal;
+  font-weight: 700;
+  text-align: left;
+}
+.wb-mod-tail-txt {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wb-mod-tail-txt s,
+s.wb-mod-tail-txt {
+  text-decoration-thickness: 2px;
+}
+.wb-mod-tail-to {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-style: normal;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.wb-mod-tail-drop {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-style: normal;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.wb-mod-tail-more {
+  flex: 0 0 auto;
+  margin-left: auto;
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0 4px;
+  margin-right: -4px;
+  color: var(--split-tail-tx);
+  font: inherit;
+  font-weight: 400;
+  line-height: 38px;
+  cursor: pointer;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.wb-mod-tail-more:hover {
+  color: var(--mod-brand);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.wb-mod-tail-more:focus-visible {
+  outline: 3px solid var(--wb-accent);
+  outline-offset: 2px;
+}
 
 /* Wide Hero: sits directly on paper with no card fill */
 .wb-module.kind-hero.is-wide {
@@ -6649,6 +6898,54 @@ img.wb-file-thumb {
   background: var(--mod-zone-plain);
   box-shadow: inset 0 0 0 1px var(--mod-zone-plain-bd);
   color: var(--mod-tx);
+}
+.wb-module.kind-thread.is-wide.is-v2 {
+  padding: 0 36px;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  min-height: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+}
+.wb-module.kind-thread.is-wide.is-v2.is-empty {
+  padding: 0;
+  min-height: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.wb-thread-v2-btn {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 4px 8px;
+  margin: 0 -8px;
+  max-width: 100%;
+  font-family: inherit;
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 400;
+  color: var(--mod-t2);
+  cursor: pointer;
+  text-align: left;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wb-thread-v2-btn:hover {
+  color: var(--mod-brand);
+  text-decoration: underline;
+  text-underline-offset: 6px;
+  text-decoration-thickness: 2px;
+}
+.wb-thread-v2-btn:focus-visible {
+  outline: 4px solid var(--wb-accent);
+  outline-offset: 4px;
 }
 .wb-thread-head {
   display: flex;
@@ -7312,6 +7609,100 @@ img.wb-file-thumb {
   line-height: 18px;
   color: var(--mod-t2);
   margin-top: 2px;
+}
+.tp-all-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 10px;
+}
+.tp-all-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tp-all-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 700;
+  color: var(--mod-tx);
+  padding: 2px 2px 0;
+}
+.tp-all-item {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--mod-ln);
+  background: var(--mod-fill);
+  color: var(--mod-tx);
+  border-radius: 10px;
+  padding: 8px 11px;
+  font: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.tp-all-item:hover {
+  border-color: var(--wb-accent);
+  background: var(--wb-hover);
+}
+.tp-all-item:focus-visible {
+  outline: 2px solid var(--wb-accent);
+  outline-offset: 2px;
+}
+.tp-all-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tp-all-name {
+  font-size: 13.5px;
+  line-height: 19px;
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tp-all-item.is-dropped .tp-all-name {
+  color: var(--mod-t2);
+  text-decoration: line-through;
+}
+.tp-all-badge {
+  flex-shrink: 0;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--mod-ice);
+  color: var(--mod-brand);
+}
+.tp-all-badge.is-dropped {
+  background: var(--split-tail-bg);
+  color: var(--split-tail-tx);
+}
+.tp-all-badge.is-ask {
+  background: var(--mod-ask-bg);
+  color: var(--mod-ask-tx);
+}
+.tp-all-badge.is-done {
+  background: var(--mod-ok-soft);
+  color: var(--mod-ok);
+}
+.tp-all-why {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--mod-t2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tp-inside {
   border-top: 1px solid var(--mod-ln);
@@ -9595,7 +9986,10 @@ const ZH_EN = {
   "你当时说的原话": "What you said",
   "还有原话是在别的对话里说的，只在那边看得到": "Some of the original messages were sent in another chat and can only be seen there.",
   "原话没取到": "Original messages could not be loaded.",
-  "别的任务发来的": "From another chat"
+  "别的任务发来的": "From another chat",
+  "旧内容": "Earlier content",
+  "不要": "Dropped",
+  "其他": "Other"
 };
 const tr = (zh) => (Object.prototype.hasOwnProperty.call(ZH_EN, zh) ? wbKeys(wbI18n.lang === "zh" ? zh : ZH_EN[zh]) : zh);
 globalThis._wbTr = tr;
@@ -13053,6 +13447,7 @@ function sheetLinks(content, x, y, grid, items, links) {
     flow: "流程图",
     thread: "思路线",
     needs: "要求",
+    old: "旧内容",
   };
 
   function getModuleKindLabel(kind) {
@@ -13094,6 +13489,101 @@ function sheetLinks(content, x, y, grid, items, links) {
       if (isSheetData(d) && d.content && Array.isArray(d.content.zones)) return doc;
     }
     return null;
+  }
+
+  function getThreadDoc(docsList = null) {
+    const list = docsList || Array.from(elementsMap.values());
+    for (const doc of list) {
+      if (!doc) continue;
+      if (!docsList) {
+        const fov = failedCommitOverlays.get(doc.doc_id);
+        if (fov && fov.op === "delete") continue;
+      }
+      const d = docsList ? doc.data : getEffectiveElementData(doc);
+      if (d && d.type === "module" && d.kind === "thread" && d.content && typeof d.content === "object") return doc;
+    }
+    return null;
+  }
+
+  function isThreadV2Content(c) {
+    return Boolean(c && typeof c === "object" && c.graph && typeof c.graph === "object" && Number(c.graph.v) === 2);
+  }
+
+  function getThreadSplitInfo(docsList = null) {
+    const tDoc = getThreadDoc(docsList);
+    const c = tDoc ? (docsList ? tDoc.data?.content : getEffectiveElementData(tDoc)?.content) : null;
+    if (!c || !isThreadV2Content(c)) {
+      return { doc: tDoc, v2: false, marksByKey: new Map(), links: [], ideas: [] };
+    }
+    const marksByKey = new Map();
+    if (Array.isArray(c.marks)) {
+      for (const m of c.marks) {
+        if (m && typeof m.key === "string" && m.key) marksByKey.set(m.key, m);
+      }
+    }
+    return {
+      doc: tDoc,
+      v2: true,
+      marksByKey,
+      links: Array.isArray(c.links) ? c.links : [],
+      ideas: Array.isArray(c.ideas) ? c.ideas : [],
+    };
+  }
+
+  function getModuleMark(modKey, docsList = null) {
+    if (!modKey || typeof modKey !== "string") return null;
+    return getThreadSplitInfo(docsList).marksByKey.get(modKey) || null;
+  }
+
+  function getModuleVerticalPad(data, docsList = null) {
+    if (!data || data.type !== "module" || !data.key || data.kind === "sheet" || data.kind === "thread" || data.kind === "needs") {
+      return { up: 0, down: 0 };
+    }
+    const mark = getModuleMark(data.key, docsList);
+    return {
+      up: Number.isFinite(Number(mark?.up)) && Number(mark.up) > 0 ? Number(mark.up) : 0,
+      down: Number.isFinite(Number(mark?.down)) && Number(mark.down) > 0 ? Number(mark.down) : 0,
+    };
+  }
+
+  function isCommentPinInModuleTail(targetDoc, commentData) {
+    if (!targetDoc) return false;
+    const md = getEffectiveElementData(targetDoc);
+    if (!md || md.type !== "module") return false;
+    const at = commentData?.at;
+    if (!at || !Number.isFinite(Number(at.x)) || !Number.isFinite(Number(at.y))) return false;
+    const pad = getModuleVerticalPad(md);
+    if (pad.down <= 0) return false;
+    const mx = Number(md.x) || 0;
+    const my = Number(md.y) || 0;
+    const mw = Number(md.w) || MODULE_W;
+    const mh = Number(md.h) || 120;
+    const ax = Number(at.x);
+    const ay = Number(at.y);
+    return ax >= mx - 2 && ax <= mx + mw + 2 && ay >= my + mh - 2 && ay <= my + mh + pad.down + 2;
+  }
+
+  function collectSplitMarkSearchParts(mark, push) {
+    if (!mark || typeof mark !== "object") return;
+    if (mark.from && typeof mark.from === "object") {
+      push(mark.from.title);
+      push(mark.from.text);
+    }
+    if (Array.isArray(mark.tail)) {
+      for (const seg of mark.tail) {
+        push(seg?.name);
+        push(seg?.why);
+        if (Array.isArray(seg?.used)) {
+          for (const u of seg.used) {
+            push(u?.text);
+            push(u?.to);
+          }
+        }
+        if (Array.isArray(seg?.cut)) {
+          for (const line of seg.cut) push(line);
+        }
+      }
+    }
   }
 
   function isFixedSheetModuleData(d) {
@@ -13243,6 +13733,13 @@ function sheetLinks(content, x, y, grid, items, links) {
     }
     if (Array.isArray(c.ideas)) {
       for (const idea of c.ideas) { push(idea?.name); push(idea?.why); }
+    }
+    if (Array.isArray(c.marks)) {
+      for (const mk of c.marks) collectSplitMarkSearchParts(mk, push);
+    }
+    if (data?.kind !== "thread" && typeof data?.key === "string" && data.key) {
+      const mk = getModuleMark(data.key);
+      if (mk) collectSplitMarkSearchParts(mk, push);
     }
     if (c.graph && typeof c.graph === "object") {
       if (Array.isArray(c.graph.nodes)) for (const n of c.graph.nodes) { push(n?.text); push(n?.sub); push(n?.ask); }
@@ -14814,11 +15311,13 @@ function sheetLinks(content, x, y, grid, items, links) {
     const doc = elementsMap.get(docId);
     const b = doc ? getElementBounds(doc) : null;
     if (!b) return null;
-    const extraTop = doc.data?.type === "container" && doc.data?.text ? 30 : 0;
+    const modPad = doc.data?.type === "module" ? getModuleVerticalPad(doc.data) : { up: 0, down: 0 };
+    const extraTop = (doc.data?.type === "container" && doc.data?.text ? 30 : 0) + modPad.up;
+    const extraBottom = modPad.down;
     const x = b.x * zoom + panX;
     const y = (b.y - extraTop) * zoom + panY;
     const w = Math.max(12, b.w * zoom);
-    const h = Math.max(12, (b.h + extraTop) * zoom);
+    const h = Math.max(12, (b.h + extraTop + extraBottom) * zoom);
     return { x, y, w, h, right: x + w, bottom: y + h, cx: x + w / 2, cy: y + h / 2 };
   }
 
@@ -16276,6 +16775,7 @@ function sheetLinks(content, x, y, grid, items, links) {
       frag.appendChild(box);
     }
     layerElements.replaceChildren(frag);
+    updateSheetSplitLinksDom();
     if (wasCeFocused && activeCeEl && activeCeEl.isConnected) {
       activeCeEl.focus({ preventScroll: true });
       if (savedRange) {
@@ -16411,9 +16911,14 @@ function sheetLinks(content, x, y, grid, items, links) {
       case "flow":
         return Boolean(c.graph && typeof c.graph === "object" && Array.isArray(c.graph.nodes) && Array.isArray(c.graph.edges) && Number.isFinite(c.graph.w) && Number.isFinite(c.graph.h));
       case "thread":
+        if (c.graph && typeof c.graph === "object" && Number(c.graph.v) === 2) {
+          return Number.isFinite(Number(c.graph.total)) && Number.isFinite(Number(c.graph.loose));
+        }
         return Boolean(c.graph && typeof c.graph === "object" && Array.isArray(c.graph.nodes) && Array.isArray(c.graph.lines) && Number.isFinite(Number(c.graph.w)) && Number.isFinite(Number(c.graph.h)));
       case "needs":
         return Boolean(Array.isArray(c.items) && c.graph && typeof c.graph === "object" && (Array.isArray(c.graph.blocks) || Array.isArray(c.graph.cells)) && Number.isFinite(Number(c.graph.w)) && Number.isFinite(Number(c.graph.h)));
+      case "old":
+        return typeof c.title === "string" && c.title.trim().length > 0;
       default:
         return false;
     }
@@ -17783,18 +18288,21 @@ function sheetLinks(content, x, y, grid, items, links) {
         const x1 = sheetZoneX(c, i) + zoneW + 10;
         const x2 = sheetZoneX(c, i + 1) - 10;
         if (x2 <= x1 + 12) continue;
+        const g = svgEl("g", { "data-gutter-idx": String(i) });
         if (rightZ?.tone === "case") {
-          svg.appendChild(svgEl("line", {
+          g.appendChild(svgEl("line", {
             x1: x2.toFixed(1), y1: midY.toFixed(1), x2: (x1 + 10).toFixed(1), y2: midY.toFixed(1),
             stroke: "var(--mod-case-accent)", "stroke-width": 3, "stroke-dasharray": "8 6", "stroke-linecap": "round",
           }));
-          svg.appendChild(makeFlowArrowHead(x1, midY, x2, midY, 1.5, "var(--mod-case-accent)"));
+          g.appendChild(makeFlowArrowHead(x1, midY, x2, midY, 1.5, "var(--mod-case-accent)"));
+          svg.appendChild(g);
         } else if (leftZ?.tone !== "case" && rightZ?.tone !== "case") {
-          svg.appendChild(svgEl("line", {
+          g.appendChild(svgEl("line", {
             x1: x1.toFixed(1), y1: midY.toFixed(1), x2: (x2 - 10).toFixed(1), y2: midY.toFixed(1),
             stroke: "var(--mod-brand)", "stroke-width": 3, "stroke-linecap": "round",
           }));
-          svg.appendChild(makeFlowArrowHead(x2, midY, x1, midY, 1.5, "var(--mod-brand)"));
+          g.appendChild(makeFlowArrowHead(x2, midY, x1, midY, 1.5, "var(--mod-brand)"));
+          svg.appendChild(g);
         }
       }
       el.appendChild(svg);
@@ -17802,6 +18310,284 @@ function sheetLinks(content, x, y, grid, items, links) {
 
     if (doc.doc_id) moduleDomCache.set(doc.doc_id, { sig, el });
     return el;
+  }
+
+  function cleanSplitPolylinePoints(rawPoints) {
+    const pts = [];
+    for (const pt of rawPoints || []) {
+      if (!Array.isArray(pt) || pt.length < 2) continue;
+      const x = Number(pt[0]);
+      const y = Number(pt[1]);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      const prev = pts[pts.length - 1];
+      if (prev && Math.abs(prev[0] - x) < 0.01 && Math.abs(prev[1] - y) < 0.01) continue;
+      if (pts.length >= 2) {
+        const a = pts[pts.length - 2];
+        const b = pts[pts.length - 1];
+        const sameX = Math.abs(a[0] - b[0]) < 0.01 && Math.abs(b[0] - x) < 0.01;
+        const sameY = Math.abs(a[1] - b[1]) < 0.01 && Math.abs(b[1] - y) < 0.01;
+        if (sameX || sameY) {
+          pts[pts.length - 1] = [x, y];
+          continue;
+        }
+      }
+      pts.push([x, y]);
+    }
+    return pts;
+  }
+
+  function getSplitLinkGeometry(rawPoints, radius = 26) {
+    const pts = cleanSplitPolylinePoints(rawPoints);
+    if (pts.length < 2) return null;
+    const end = pts[pts.length - 1];
+    const prev = pts[pts.length - 2];
+    const dx = end[0] - prev[0];
+    const dy = end[1] - prev[1];
+    const lastLen = Math.hypot(dx, dy) || 1;
+    const ux = dx / lastLen;
+    const uy = dy / lastLen;
+    const nx = -uy;
+    const ny = ux;
+    const tipInset = Math.min(2, lastLen * 0.2);
+    const baseBack = Math.min(20, Math.max(8, lastLen));
+    const lineBack = Math.min(16, Math.max(4, lastLen - 1));
+    const drawPts = pts.map((p) => [p[0], p[1]]);
+    drawPts[drawPts.length - 1] = [end[0] - ux * lineBack, end[1] - uy * lineBack];
+    const tip = [
+      [end[0] - ux * baseBack + nx * 13, end[1] - uy * baseBack + ny * 13],
+      [end[0] - ux * tipInset, end[1] - uy * tipInset],
+      [end[0] - ux * baseBack - nx * 13, end[1] - uy * baseBack - ny * 13],
+    ];
+    const segs = [];
+    for (let k = 1; k < drawPts.length - 1; k++) {
+      const p0 = drawPts[k - 1];
+      const p1 = drawPts[k];
+      const p2 = drawPts[k + 1];
+      const l1 = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+      const l2 = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+      if (l1 < 0.5 || l2 < 0.5) {
+        segs.push({ corner: p1, enter: p1, exit: p1, r: 0 });
+        continue;
+      }
+      const cr = Math.min(radius, l1 / 2, l2 / 2);
+      const u1x = (p0[0] - p1[0]) / l1;
+      const u1y = (p0[1] - p1[1]) / l1;
+      const u2x = (p2[0] - p1[0]) / l2;
+      const u2y = (p2[1] - p1[1]) / l2;
+      segs.push({
+        corner: p1,
+        enter: [p1[0] + u1x * cr, p1[1] + u1y * cr],
+        exit: [p1[0] + u2x * cr, p1[1] + u2y * cr],
+        r: cr,
+      });
+    }
+    return { start: pts[0], drawPts, segs, tip, rawPts: pts };
+  }
+
+  function buildSplitLinkPathD(geom, ox = 0, oy = 0) {
+    const f = (n) => Number(n.toFixed(1));
+    const p0 = geom.drawPts[0];
+    let d = `M${f(p0[0] - ox)} ${f(p0[1] - oy)}`;
+    for (const s of geom.segs) {
+      if (s.r > 0.2) {
+        d += ` L${f(s.enter[0] - ox)} ${f(s.enter[1] - oy)} Q${f(s.corner[0] - ox)} ${f(s.corner[1] - oy)} ${f(s.exit[0] - ox)} ${f(s.exit[1] - oy)}`;
+      } else {
+        d += ` L${f(s.corner[0] - ox)} ${f(s.corner[1] - oy)}`;
+      }
+    }
+    const last = geom.drawPts[geom.drawPts.length - 1];
+    d += ` L${f(last[0] - ox)} ${f(last[1] - oy)}`;
+    return d;
+  }
+
+  function computeSheetSplitLinks(sheetDoc, { forExport = false } = {}) {
+    if (!sheetDoc) return [];
+    const sd = getEffectiveElementData(sheetDoc);
+    if (!isSheetData(sd) || !sd.content || !Array.isArray(sd.content.zones)) return [];
+    const splitInfo = getThreadSplitInfo();
+    if (!splitInfo.v2 || !splitInfo.links.length) return [];
+    const sc = sd.content;
+    const sx = Number(sd.x) || 0;
+    const sy = Number(sd.y) || 0;
+    const sw = Number(sd.w) || 1200;
+    const sh = Number(sd.h) || 800;
+    const grid = Array.isArray(sd.grid) && sd.grid.length >= 2
+      ? [Number(sd.grid[0]) || 0, Number(sd.grid[1]) || 0]
+      : [SHEET.pad, Math.max(0, sh - SHEET.pad * 2)];
+    const zoneW = sheetZoneW(sc);
+    const activeDragIds = !forExport && dragState?.mode === "drag" && dragState.sheetModDrag
+      ? new Set(dragState.sheetModDrag.draggedModuleIds || [])
+      : null;
+
+    const items = [];
+    for (const doc of elementsMap.values()) {
+      if (!doc || doc.doc_id === sheetDoc.doc_id) continue;
+      const fov = failedCommitOverlays.get(doc.doc_id);
+      if (fov && fov.op === "delete") continue;
+      const md = getEffectiveElementData(doc);
+      if (!md || md.type !== "module" || md.kind === "sheet" || !md.key) continue;
+      const wide = Number(md.content?.wide) || 0;
+      if (wide || md.kind === "hero" || md.kind === "decide") continue;
+      const x = Number(md.x) || 0;
+      const y = Number(md.y) || 0;
+      const w = Number(md.w) || MODULE_W;
+      const h = Number(md.h) || 120;
+      const pad = getModuleVerticalPad(md);
+      let zone = md.zone ?? null;
+      if (activeDragIds && activeDragIds.has(doc.doc_id)) {
+        const cx = x + w / 2;
+        const cy = (y - pad.up + y + h + pad.down) / 2;
+        if (cx < sx || cx > sx + sw || cy < sy || cy > sy + sh) {
+          zone = null;
+        } else {
+          const drop = dragState.sheetModDrag.dropTarget;
+          if (drop?.mode === "zone" && drop.zoneKey) {
+            zone = drop.zoneKey;
+          } else {
+            for (let i = 0; i < sc.zones.length; i++) {
+              const zx = sx + sheetZoneX(sc, i);
+              if (cx >= zx && cx <= zx + zoneW) { zone = sc.zones[i].key; break; }
+            }
+          }
+        }
+      }
+      if (!zone) continue;
+      items.push({ key: md.key, kind: md.kind, zone, wide: 0, x, y, w, h, up: pad.up, down: pad.down });
+    }
+    return sheetLinks(sc, sx, sy, grid, items, splitInfo.links);
+  }
+
+  function updateSheetSplitLinksDom(sheetDocOverride = null) {
+    const sheetDoc = sheetDocOverride || getSheetDoc();
+    if (!sheetDoc) return;
+    const sheetEl = layerElements.querySelector(`[data-doc-id="${CSS.escape(sheetDoc.doc_id)}"]`);
+    if (!sheetEl) return;
+    const sd = getEffectiveElementData(sheetDoc);
+    const sx = Number(sd?.x) || 0;
+    const sy = Number(sd?.y) || 0;
+    const sw = Number(sd?.w) || 1200;
+    const sh = Number(sd?.h) || 800;
+    const routed = computeSheetSplitLinks(sheetDoc, { forExport: false });
+    const usedGutters = new Set();
+    for (const ln of routed) {
+      if (Array.isArray(ln.gutters)) {
+        for (const g of ln.gutters) usedGutters.add(g);
+      }
+    }
+    const arrowsSvg = sheetEl.querySelector(":scope > svg.wb-sheet-arrows");
+    if (arrowsSvg) {
+      for (const grp of arrowsSvg.querySelectorAll("g[data-gutter-idx]")) {
+        const gi = Number(grp.getAttribute("data-gutter-idx"));
+        grp.style.display = usedGutters.has(gi) ? "none" : "";
+      }
+    }
+    let splitSvg = sheetEl.querySelector(":scope > svg.wb-sheet-split-links");
+    if (!routed.length) {
+      if (splitSvg) splitSvg.remove();
+      return;
+    }
+    if (!splitSvg) {
+      splitSvg = svgEl("svg", { class: "wb-sheet-split-links", width: sw, height: sh, viewBox: `0 0 ${sw} ${sh}`, "aria-hidden": "true" });
+      sheetEl.appendChild(splitSvg);
+    } else {
+      splitSvg.setAttribute("width", String(sw));
+      splitSvg.setAttribute("height", String(sh));
+      splitSvg.setAttribute("viewBox", `0 0 ${sw} ${sh}`);
+      splitSvg.replaceChildren();
+    }
+    const pathsFrag = document.createDocumentFragment();
+    const tipsFrag = document.createDocumentFragment();
+    const dotsFrag = document.createDocumentFragment();
+    const seenStarts = new Set();
+    const f = (n) => Number(n.toFixed(1));
+    for (const ln of routed) {
+      const geom = getSplitLinkGeometry(ln.points, 26);
+      if (!geom) continue;
+      const dStr = buildSplitLinkPathD(geom, sx, sy);
+      pathsFrag.appendChild(svgEl("path", {
+        class: "wb-split-link-path",
+        d: dStr,
+        "data-link-from": ln.from,
+        "data-link-to": ln.to,
+        "data-points": JSON.stringify(geom.rawPts),
+      }));
+      const t = geom.tip;
+      tipsFrag.appendChild(svgEl("path", {
+        class: "wb-split-link-tip",
+        d: `M${f(t[0][0] - sx)} ${f(t[0][1] - sy)} L${f(t[1][0] - sx)} ${f(t[1][1] - sy)} L${f(t[2][0] - sx)} ${f(t[2][1] - sy)} Z`,
+      }));
+      const sk = `${Math.round(geom.start[0])},${Math.round(geom.start[1])}`;
+      if (!seenStarts.has(sk)) {
+        seenStarts.add(sk);
+        dotsFrag.appendChild(svgEl("circle", {
+          class: "wb-split-link-dot",
+          cx: f(geom.start[0] - sx),
+          cy: f(geom.start[1] - sy),
+          r: 11,
+        }));
+      }
+    }
+    splitSvg.appendChild(pathsFrag);
+    splitSvg.appendChild(tipsFrag);
+    splitSvg.appendChild(dotsFrag);
+  }
+
+  function drawSplitLinksOnCanvas(ctx, routedLinks, { isDark }) {
+    if (!Array.isArray(routedLinks) || !routedLinks.length) return;
+    const rootCs = getComputedStyle(document.documentElement);
+    const cv = (v, fb) => rootCs.getPropertyValue(v).trim() || fb;
+    const brandCol = cv("--mod-brand", isDark ? "#7ea6ff" : "#0030b8");
+    const sheetBg = cv("--mod-sheet-bg", isDark ? "#171b22" : "#ffffff");
+    const geoms = routedLinks.map((ln) => getSplitLinkGeometry(ln.points, 26)).filter(Boolean);
+    if (!geoms.length) return;
+
+    ctx.save();
+    // 1. Rounded paths
+    ctx.strokeStyle = brandCol;
+    ctx.lineWidth = 6;
+    ctx.lineCap = "butt";
+    ctx.lineJoin = "round";
+    for (const geom of geoms) {
+      ctx.beginPath();
+      ctx.moveTo(geom.drawPts[0][0], geom.drawPts[0][1]);
+      for (const s of geom.segs) {
+        if (s.r > 0.2) {
+          ctx.lineTo(s.enter[0], s.enter[1]);
+          ctx.quadraticCurveTo(s.corner[0], s.corner[1], s.exit[0], s.exit[1]);
+        } else {
+          ctx.lineTo(s.corner[0], s.corner[1]);
+        }
+      }
+      const last = geom.drawPts[geom.drawPts.length - 1];
+      ctx.lineTo(last[0], last[1]);
+      ctx.stroke();
+    }
+    // 2. Arrowheads
+    ctx.fillStyle = brandCol;
+    for (const geom of geoms) {
+      const t = geom.tip;
+      ctx.beginPath();
+      ctx.moveTo(t[0][0], t[0][1]);
+      ctx.lineTo(t[1][0], t[1][1]);
+      ctx.lineTo(t[2][0], t[2][1]);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // 3. Start hollow circles
+    const seenStarts = new Set();
+    ctx.fillStyle = sheetBg;
+    ctx.strokeStyle = brandCol;
+    ctx.lineWidth = 6;
+    for (const geom of geoms) {
+      const sk = `${Math.round(geom.start[0])},${Math.round(geom.start[1])}`;
+      if (seenStarts.has(sk)) continue;
+      seenStarts.add(sk);
+      ctx.beginPath();
+      ctx.arc(geom.start[0], geom.start[1], 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   function renderModuleFallback(body, d) {
@@ -17904,7 +18690,46 @@ function sheetLinks(content, x, y, grid, items, links) {
     }));
   }
 
+  function renderModuleOld(body, c) {
+    const row = document.createElement("div");
+    row.className = "wb-mod-old-row";
+    const xEl = document.createElement("i");
+    xEl.className = "wb-mod-old-x";
+    xEl.setAttribute("aria-hidden", "true");
+    xEl.textContent = "✕";
+    const h2 = document.createElement("h2");
+    h2.className = "wb-mod-old-title";
+    const s = document.createElement("s");
+    s.textContent = c.title || "";
+    h2.appendChild(s);
+    row.appendChild(xEl);
+    row.appendChild(h2);
+    body.appendChild(row);
+  }
+
   function renderModuleThread(body, c, docId) {
+    if (isThreadV2Content(c)) {
+      const total = Math.max(0, Number(c.graph.total) || 0);
+      const loose = Math.max(0, Number(c.graph.loose) || 0);
+      if (total === 0) return;
+      const ideas = Array.isArray(c.ideas) ? c.ideas : [];
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "wb-thread-v2-btn";
+      btn.dataset.threadV2Open = "1";
+      const label = loose > 0
+        ? bi(`${loose} other dropped ${loose === 1 ? "idea" : "ideas"} not attached to any block · View all`, `另外放弃过 ${loose} 条想法，图上没有对应的模块 · 点开看`)
+        : bi(`${total} ${total === 1 ? "idea" : "ideas"} total · View all`, `想法共 ${total} 条 · 点开看`);
+      btn.textContent = label;
+      btn.setAttribute("aria-label", label);
+      btn.addEventListener("click", (e) => {
+        if (activeTool !== "select" || spacePressed) return;
+        e.stopPropagation();
+        openThreadPopover({ docId, node: { kind: "all", id: "__all" }, ideas, anchorEl: btn });
+      });
+      body.appendChild(btn);
+      return;
+    }
     const graph = c.graph && typeof c.graph === "object" ? c.graph : { w: 1200, h: 60, now: 1200, nodes: [], lines: [] };
     const nodes = Array.isArray(graph.nodes) ? graph.nodes : [];
     const lines = Array.isArray(graph.lines) ? graph.lines : [];
@@ -18252,6 +19077,7 @@ function sheetLinks(content, x, y, grid, items, links) {
           case "flow": renderModuleFlow(body, content, zoneTone); break;
           case "thread": renderModuleThread(body, content, docId); break;
           case "needs": renderModuleNeeds(body, content, docId); break;
+          case "old": renderModuleOld(body, content); break;
           default: renderModuleFallback(body, fakeDoc); break;
         }
       } catch {
@@ -18376,9 +19202,11 @@ function sheetLinks(content, x, y, grid, items, links) {
     const d = getEffectiveElementData(doc);
     const baseX = Number(d?.x) || 0;
     const baseY = Number(d?.y) || 0;
-    const at = Number.isFinite(Number(node?.x)) && Number.isFinite(Number(node?.y))
-      ? { x: Math.round(baseX + 36 + Number(node.x)), y: Math.round(baseY + 116 + Number(node.y)) }
-      : getBlockTopRightAt(docId);
+    const at = node?.tailAt && Number.isFinite(Number(node.tailAt.x)) && Number.isFinite(Number(node.tailAt.y))
+      ? { x: Math.round(Number(node.tailAt.x)), y: Math.round(Number(node.tailAt.y)) }
+      : (Number.isFinite(Number(node?.x)) && Number.isFinite(Number(node?.y))
+        ? { x: Math.round(baseX + 36 + Number(node.x)), y: Math.round(baseY + 116 + Number(node.y)) }
+        : getBlockTopRightAt(docId));
     const prefix = ideaName ? bi(`Idea: ${ideaName}\n`, `想法：${ideaName}\n`) : "";
     openNewCommentForBlock(docId, { precheckSend: false, focusInput: true, at, initialDraft: prefix });
   }
@@ -18912,7 +19740,9 @@ function sheetLinks(content, x, y, grid, items, links) {
         backBtn.addEventListener("click", (e) => {
           e.stopPropagation();
           if (!threadPopoverState) return;
-          threadPopoverState.view = threadPopoverState.mode === "needs" ? "digest" : "more";
+          threadPopoverState.view = threadPopoverState.mode === "needs"
+            ? "digest"
+            : (threadPopoverState.backView || "more");
           threadPopoverState.selectedKey = null;
           threadPopoverState.loading = false;
           threadPopoverState.data = null;
@@ -18959,6 +19789,96 @@ function sheetLinks(content, x, y, grid, items, links) {
       return;
     }
 
+    if (st.view === "all") {
+      const ideas = Array.isArray(st.ideas) ? st.ideas : [];
+      const nonRootCount = ideas.filter((it) => it && it.after !== undefined).length;
+      const totalCount = nonRootCount > 0 ? nonRootCount : ideas.length;
+      const title = bi(`All ideas (${totalCount})`, `全部想法（${totalCount} 条）`);
+      threadPopoverEl.setAttribute("aria-label", title);
+      const { header } = makeHeader(title, false);
+      threadPopoverEl.appendChild(header);
+
+      const byKey = new Map(ideas.map((it) => [it.key, it]));
+      const rootOf = (it) => {
+        let cur = it;
+        const seen = new Set();
+        while (cur && cur.after && byKey.has(cur.after) && !seen.has(cur.key)) {
+          seen.add(cur.key);
+          cur = byKey.get(cur.after);
+        }
+        return cur ? cur.key : "__other";
+      };
+      const groups = [];
+      const groupMap = new Map();
+      for (const it of ideas) {
+        const rk = rootOf(it);
+        if (!groupMap.has(rk)) {
+          const rootIdea = byKey.get(rk);
+          const grp = { key: rk, root: rootIdea || null, items: [] };
+          groupMap.set(rk, grp);
+          groups.push(grp);
+        }
+        if (it.after !== undefined) groupMap.get(rk).items.push(it);
+      }
+      for (const grp of groups) {
+        if (!grp.items.length && grp.root) grp.items.push(grp.root);
+      }
+
+      const wrap = document.createElement("div");
+      wrap.className = "tp-all-groups";
+      for (const grp of groups) {
+        const gEl = document.createElement("div");
+        gEl.className = "tp-all-group";
+        gEl.dataset.ideaGroup = grp.key;
+        const gHead = document.createElement("div");
+        gHead.className = "tp-all-group-head";
+        const gTitle = document.createElement("span");
+        gTitle.textContent = grp.root?.name || tr("其他");
+        gHead.appendChild(gTitle);
+        if (grp.root?.state === "done") {
+          const doneTag = document.createElement("span");
+          doneTag.className = "tp-all-badge is-done";
+          doneTag.textContent = threadStateLabel("done");
+          gHead.appendChild(doneTag);
+        }
+        gEl.appendChild(gHead);
+
+        for (const it of grp.items) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "tp-all-item" + (it.state === "dropped" ? " is-dropped" : "");
+          btn.dataset.allIdeaKey = it.key;
+          const row = document.createElement("div");
+          row.className = "tp-all-row";
+          const nm = document.createElement("span");
+          nm.className = "tp-all-name";
+          nm.textContent = it.name || it.key;
+          row.appendChild(nm);
+          const badge = document.createElement("span");
+          badge.className = `tp-all-badge is-${it.state || "on"}`;
+          badge.textContent = threadStateLabel(it.state);
+          row.appendChild(badge);
+          btn.appendChild(row);
+          if (it.why) {
+            const whyEl = document.createElement("div");
+            whyEl.className = "tp-all-why";
+            whyEl.textContent = it.why;
+            btn.appendChild(whyEl);
+          }
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            void loadThreadPopoverIdea(it.key);
+          });
+          gEl.appendChild(btn);
+        }
+        wrap.appendChild(gEl);
+      }
+      threadPopoverEl.appendChild(wrap);
+      threadPopoverEl.hidden = false;
+      positionThreadPopover();
+      return;
+    }
+
     if (st.view === "more") {
       const ids = Array.isArray(st.node?.ids) ? st.node.ids : [];
       const count = Number(st.node?.n) || ids.length;
@@ -18996,14 +19916,14 @@ function sheetLinks(content, x, y, grid, items, links) {
       return;
     }
 
-    const fromMore = st.node?.kind === "more";
+    const fromList = Boolean(st.backView);
     const fallbackName = st.data?.idea?.name
       || (st.ideas || []).find((it) => it.key === st.selectedKey)?.name
       || st.node?.text
       || st.selectedKey
       || tr("思路线");
     threadPopoverEl.setAttribute("aria-label", fallbackName);
-    const { header } = makeHeader(fallbackName, fromMore);
+    const { header } = makeHeader(fallbackName, fromList);
     threadPopoverEl.appendChild(header);
 
     if (st.loading) {
@@ -19174,21 +20094,24 @@ function sheetLinks(content, x, y, grid, items, links) {
   function openThreadPopover({ docId, node, ideas, anchorEl }) {
     if (!threadPopoverEl || !node) return;
     exitModuleHistoryPreview();
+    const isAll = node.kind === "all";
     const isMore = node.kind === "more" && Array.isArray(node.ids) && node.ids.length > 0;
+    const initialView = isAll ? "all" : (isMore ? "more" : "idea");
     threadPopoverState = {
       mode: "thread",
       docId,
       node,
       ideas: Array.isArray(ideas) ? ideas : [],
       anchorEl,
-      view: isMore ? "more" : "idea",
-      selectedKey: isMore ? null : node.id,
+      view: initialView,
+      backView: isAll ? "all" : (isMore ? "more" : null),
+      selectedKey: (isAll || isMore) ? null : node.id,
       reqId: ++threadPopoverReqSeq,
-      loading: !isMore,
+      loading: !(isAll || isMore),
       data: null,
       error: null,
     };
-    if (isMore) {
+    if (isAll || isMore) {
       renderThreadPopover();
       const closeBtn = threadPopoverEl.querySelector(".tp-close");
       if (closeBtn instanceof HTMLElement) closeBtn.focus({ preventScroll: true });
@@ -19203,13 +20126,13 @@ function sheetLinks(content, x, y, grid, items, links) {
   }
   document.addEventListener("pointerdown", (e) => {
     if (!threadPopoverState || !threadPopoverEl || threadPopoverEl.hidden) return;
-    if (e.target instanceof Element && (threadPopoverEl.contains(e.target) || e.target.closest(".wb-thread-node, .wb-thread-dot, .wb-needs-open-btn, .wb-needs-body-btn"))) return;
+    if (e.target instanceof Element && (threadPopoverEl.contains(e.target) || e.target.closest(".wb-thread-node, .wb-thread-dot, .wb-needs-open-btn, .wb-needs-body-btn, .wb-mod-tail-seg, .wb-mod-tail-more, .wb-thread-v2-btn"))) return;
     closeThreadPopover({ restoreFocus: false });
   });
 
   function isHistoryEligibleModule(doc) {
     const d = doc?.data;
-    return Boolean(d && d.type === "module" && d.kind !== "sheet" && d.kind !== "thread" && d.kind !== "needs" && typeof d.key === "string" && d.key);
+    return Boolean(d && d.type === "module" && d.kind !== "sheet" && d.kind !== "thread" && d.kind !== "needs" && d.kind !== "old" && typeof d.key === "string" && d.key);
   }
 
   function getCachedModuleVersions(doc) {
@@ -19323,7 +20246,13 @@ function sheetLinks(content, x, y, grid, items, links) {
     const resolvedImgSig = resolvedImg
       ? `${resolvedImg.url || ""}|${resolvedImg.loading ? "L" : resolvedImg.failed ? "F" : "O"}`
       : "";
-    const sig = JSON.stringify([d.key || "", renderKind || "", w, h, zoneTone, renderContent || null, resolvedImgSig, wbI18n.lang, oldPrev ? oldPrev.seq : 0]);
+    const splitInfo = getThreadSplitInfo();
+    const mark = (d.kind !== "thread" && d.kind !== "needs" && typeof d.key === "string" && d.key)
+      ? (splitInfo.marksByKey.get(d.key) || null)
+      : null;
+    const isThreadV2 = renderKind === "thread" && isThreadV2Content(renderContent);
+    const isThreadV2Empty = isThreadV2 && (Number(renderContent?.graph?.total) || 0) === 0;
+    const sig = JSON.stringify([d.key || "", renderKind || "", w, h, zoneTone, renderContent || null, resolvedImgSig, wbI18n.lang, oldPrev ? oldPrev.seq : 0, mark || null]);
 
     const cached = doc.doc_id ? moduleDomCache.get(doc.doc_id) : null;
     if (cached && cached.sig === sig) {
@@ -19337,7 +20266,9 @@ function sheetLinks(content, x, y, grid, items, links) {
     const el = document.createElement("div");
     const kindCls = Object.prototype.hasOwnProperty.call(MODULE_KIND_LABELS, renderKind) ? ` kind-${renderKind}` : "";
     const wideCls = isWide ? " is-wide" + (zoneTone && zoneTone !== "plain" ? ` tone-${zoneTone}` : "") : "";
-    el.className = `wb-el wb-module${kindCls}${wideCls}${oldPrev ? " is-old" : ""}`;
+    const hasFrom = Boolean(mark?.from && Number(mark?.up) > 0);
+    const hasTail = Boolean(Array.isArray(mark?.tail) && mark.tail.length > 0 && Number(mark?.down) > 0);
+    el.className = `wb-el wb-module${kindCls}${wideCls}${oldPrev ? " is-old" : ""}${hasFrom ? " has-mark-from" : ""}${hasTail ? " has-mark-tail" : ""}${isThreadV2 ? " is-v2" : ""}${isThreadV2Empty ? " is-empty" : ""}`;
     if (isSelected) el.classList.add("selected");
     if (isFlashing) el.classList.add("wb-flash");
     el.dataset.docId = doc.doc_id;
@@ -19348,9 +20279,25 @@ function sheetLinks(content, x, y, grid, items, links) {
     if (oldPrev) el.dataset.oldVersion = String(oldPrev.seq);
     el.style.transform = `translate(${x}px, ${y}px)`;
     el.style.width = `${w}px`;
-    el.style.minHeight = `${h}px`;
+    el.style.minHeight = isThreadV2Empty ? "0px" : `${h}px`;
     el.setAttribute("role", "region");
     el.setAttribute("aria-label", getModuleAriaLabel({ ...d, kind: renderKind, content: renderContent }));
+
+    if (hasFrom) {
+      const fromEl = document.createElement("div");
+      fromEl.className = "wb-mod-from";
+      fromEl.dataset.fromKey = mark.from.key || "";
+      fromEl.style.height = `${Math.round(Number(mark.up))}px`;
+      const fromText = mark.from.text
+        ? bi(`From "${mark.from.text}" · ${mark.from.title}`, `来自“${mark.from.text}” · ${mark.from.title}`)
+        : bi(`From "${mark.from.title}"`, `来自「${mark.from.title}」`);
+      const span = document.createElement("span");
+      span.className = "wb-mod-from-text";
+      span.textContent = fromText;
+      fromEl.title = fromText;
+      fromEl.appendChild(span);
+      el.appendChild(fromEl);
+    }
 
     if (oldPrev) {
       const badge = document.createElement("div");
@@ -19364,6 +20311,175 @@ function sheetLinks(content, x, y, grid, items, links) {
     body.className = "wb-mod-body";
     renderModuleContentIntoBody(body, renderKind, renderContent, { docId: doc.doc_id, zoneTone });
     el.appendChild(body);
+
+    if (hasTail) {
+      const tailEl = document.createElement("div");
+      tailEl.className = "wb-mod-tail";
+      tailEl.dataset.tailHostKey = d.key || "";
+      tailEl.style.height = `${Math.round(Number(mark.down))}px`;
+      for (const seg of mark.tail) {
+        const segEl = document.createElement("div");
+        const hasUsed = Array.isArray(seg.used) && seg.used.length > 0;
+        segEl.className = "wb-mod-tail-seg" + (hasUsed ? " has-used" : " is-dropped-all");
+        segEl.style.height = `${Math.round(Number(seg.h))}px`;
+        segEl.dataset.tailIdea = seg.idea;
+        segEl.dataset.tailName = seg.name || "";
+        segEl.dataset.tailY = String(Math.round(Number(seg.y) || 0));
+        segEl.dataset.tailH = String(Math.round(Number(seg.h) || 0));
+        segEl.setAttribute("role", "button");
+        segEl.setAttribute("tabindex", "0");
+        segEl.setAttribute("aria-label", seg.why ? `${seg.name} · ${seg.why}` : (seg.name || seg.idea));
+
+        const openSegDetail = (anchor) => {
+          const curDoc = elementsMap.get(doc.doc_id);
+          const curD = curDoc ? getEffectiveElementData(curDoc) : d;
+          const curX = Number(curD?.x) || 0;
+          const curY = Number(curD?.y) || 0;
+          const curW = Number(curD?.w) || w;
+          const curH = Number(curD?.h) || h;
+          const liveSplit = getThreadSplitInfo();
+          openThreadPopover({
+            docId: doc.doc_id,
+            node: {
+              kind: "dropped",
+              id: seg.idea,
+              text: seg.name,
+              tailAt: {
+                x: Math.round(curX + curW - 44),
+                y: Math.round(curY + curH + (Number(seg.y) || 0) + (Number(seg.h) || 0) / 2),
+              },
+            },
+            ideas: liveSplit.ideas,
+            anchorEl: anchor,
+          });
+        };
+
+        segEl.addEventListener("click", (e) => {
+          if (activeTool !== "select" || spacePressed) return;
+          if (e.target instanceof Element && e.target.closest(".wb-mod-tail-more")) return;
+          e.stopPropagation();
+          openSegDetail(segEl);
+        });
+        segEl.addEventListener("keydown", (e) => {
+          if (e.target instanceof Element && e.target.closest(".wb-mod-tail-more")) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            e.stopPropagation();
+            openSegDetail(segEl);
+          }
+        });
+
+        // Row 1: name (+ optional `more` button on right)
+        const nameRow = document.createElement("p");
+        nameRow.className = "wb-mod-tail-row is-name" + (hasUsed ? " has-used" : "");
+        if (!hasUsed) {
+          const ix = document.createElement("i");
+          ix.className = "wb-mod-tail-icon";
+          ix.setAttribute("aria-hidden", "true");
+          ix.textContent = "✕";
+          nameRow.appendChild(ix);
+          const sEl = document.createElement("s");
+          sEl.className = "wb-mod-tail-txt";
+          sEl.textContent = seg.name || "";
+          nameRow.appendChild(sEl);
+        } else {
+          const nm = document.createElement("span");
+          nm.className = "wb-mod-tail-txt";
+          nm.textContent = seg.name || "";
+          nameRow.appendChild(nm);
+        }
+        if (Number(seg.more) > 0) {
+          const moreBtn = document.createElement("button");
+          moreBtn.type = "button";
+          moreBtn.className = "wb-mod-tail-more";
+          moreBtn.dataset.tailMore = seg.idea;
+          moreBtn.textContent = bi(`${seg.more} earlier`, `更早还有 ${seg.more} 条`);
+          moreBtn.addEventListener("click", (e) => {
+            if (activeTool !== "select" || spacePressed) return;
+            e.stopPropagation();
+            const liveSplit = getThreadSplitInfo();
+            const ids = Array.isArray(seg.moreIds) ? seg.moreIds : [];
+            openThreadPopover({
+              docId: doc.doc_id,
+              node: {
+                kind: "more",
+                ids,
+                n: Number(seg.more) || ids.length,
+              },
+              ideas: liveSplit.ideas,
+              anchorEl: moreBtn,
+            });
+          });
+          nameRow.appendChild(moreBtn);
+        }
+        segEl.appendChild(nameRow);
+
+        // Row 2: why
+        const whyRow = document.createElement("p");
+        whyRow.className = "wb-mod-tail-row is-why" + (hasUsed ? "" : " is-indent");
+        const whyTxt = document.createElement("span");
+        whyTxt.className = "wb-mod-tail-txt";
+        whyTxt.textContent = seg.why || "";
+        whyRow.appendChild(whyTxt);
+        segEl.appendChild(whyRow);
+
+        // Row 3+: used rows
+        if (hasUsed) {
+          for (const u of seg.used) {
+            const uRow = document.createElement("p");
+            uRow.className = "wb-mod-tail-row is-used";
+            const ic = document.createElement("i");
+            ic.className = "wb-mod-tail-icon";
+            ic.setAttribute("aria-hidden", "true");
+            ic.textContent = "✓";
+            const ut = document.createElement("span");
+            ut.className = "wb-mod-tail-txt";
+            ut.textContent = u.text || "";
+            const em = document.createElement("em");
+            em.className = "wb-mod-tail-to";
+            em.textContent = Number(u.n) > 1
+              ? bi(`Split into ${u.n} blocks`, `拆成 ${u.n} 块`)
+              : bi(`Split into "${u.to}"`, `拆成「${u.to}」`);
+            uRow.appendChild(ic);
+            uRow.appendChild(ut);
+            uRow.appendChild(em);
+            segEl.appendChild(uRow);
+          }
+          if (Array.isArray(seg.cut)) {
+            for (const cText of seg.cut) {
+              const cRow = document.createElement("p");
+              cRow.className = "wb-mod-tail-row is-cut";
+              const ic = document.createElement("i");
+              ic.className = "wb-mod-tail-icon";
+              ic.setAttribute("aria-hidden", "true");
+              ic.textContent = "✕";
+              const cs = document.createElement("s");
+              cs.className = "wb-mod-tail-txt";
+              cs.textContent = cText || "";
+              const em = document.createElement("em");
+              em.className = "wb-mod-tail-drop";
+              em.textContent = tr("不要");
+              cRow.appendChild(ic);
+              cRow.appendChild(cs);
+              cRow.appendChild(em);
+              segEl.appendChild(cRow);
+            }
+          }
+          if (Number(seg.rest) > 0) {
+            const rRow = document.createElement("p");
+            rRow.className = "wb-mod-tail-row is-rest";
+            const rt = document.createElement("span");
+            rt.className = "wb-mod-tail-txt";
+            rt.textContent = bi(`${seg.rest} more dropped`, `另外 ${seg.rest} 句也不要`);
+            rRow.appendChild(rt);
+            segEl.appendChild(rRow);
+          }
+        }
+        tailEl.appendChild(segEl);
+      }
+      el.appendChild(tailEl);
+    }
+
     if (doc.doc_id) moduleDomCache.set(doc.doc_id, { sig, el });
     return el;
   }
@@ -21124,8 +22240,9 @@ function sheetLinks(content, x, y, grid, items, links) {
         if (!d || d.resolved) continue;
         if (d.on && elementsMap.has(d.on)) {
           const targetDoc = elementsMap.get(d.on);
-          const isThreadPinpoint = targetDoc?.data?.type === "module" && (targetDoc.data.kind === "thread" || targetDoc.data.kind === "needs")
-            && d.at && Number.isFinite(d.at.x) && Number.isFinite(d.at.y);
+          const targetData = targetDoc?.data;
+          const isThreadPinpoint = (targetData?.type === "module" && (targetData.kind === "thread" || targetData.kind === "needs")
+            && d.at && Number.isFinite(d.at.x) && Number.isFinite(d.at.y)) || isCommentPinInModuleTail(targetDoc, d);
           if (isThreadPinpoint) {
             standalone.push(doc);
           } else {
@@ -21142,9 +22259,10 @@ function sheetLinks(content, x, y, grid, items, links) {
         if (!elDoc) continue;
         const b = getElementBounds(elDoc);
         if (!b) continue;
+        const elPad = elDoc.data?.type === "module" ? getModuleVerticalPad(elDoc.data) : { up: 0, down: 0 };
         const isSingleSelectedWithHandles = selectedIds.length === 1 && selectedIds[0] === docId && !editState;
         const rawRx = (b.x + b.w) * zoom + panX - (isSingleSelectedWithHandles ? 22 : 0);
-        const rawRy = b.y * zoom + panY;
+        const rawRy = (b.y - elPad.up) * zoom + panY;
         if (rawRx < -24 || rawRx > vw + 24 || rawRy < -24 || rawRy > vh + 24) continue;
         const rx = Math.max(14, Math.min(vw - 14, rawRx));
         const ry = Math.max(14, Math.min(vh - 14, rawRy));
@@ -21503,6 +22621,7 @@ function sheetLinks(content, x, y, grid, items, links) {
       if (fov && fov.op === "delete") continue;
       const md = getEffectiveElementData(doc);
       if (md && md.type === "module" && md.kind !== "sheet" && md.kind !== "hero" && md.content?.wide) {
+        if (md.kind === "thread" && isThreadV2Content(md.content)) continue;
         const mb = getElementBounds(doc);
         if (mb) wideBands.push({ doc, md, mb });
       }
@@ -22704,7 +23823,10 @@ function sheetLinks(content, x, y, grid, items, links) {
     commentUi.open = true;
     commentUi.anchorType = anchorType;
     commentUi.on = on;
-    const isThreadOn = isAliveBlock && elementsMap.get(on)?.data?.type === "module" && (elementsMap.get(on)?.data?.kind === "thread" || elementsMap.get(on)?.data?.kind === "needs");
+    const onDoc = isAliveBlock ? elementsMap.get(on) : null;
+    const onDocData = onDoc?.data || null;
+    const isThreadOn = Boolean(onDocData?.type === "module" && (onDocData.kind === "thread" || onDocData.kind === "needs"))
+      || isCommentPinInModuleTail(onDoc, d);
     commentUi.at = isAliveBlock
       ? (isThreadOn && d.at && Number.isFinite(d.at.x) && Number.isFinite(d.at.y) ? { x: d.at.x, y: d.at.y } : getBlockTopRightAt(on))
       : (d.at ? { x: d.at.x, y: d.at.y } : { x: 0, y: 0 });
@@ -22755,7 +23877,7 @@ function sheetLinks(content, x, y, grid, items, links) {
     const usePointAnchor = Boolean(
       commentUi.anchorType === "block" &&
       onDoc?.data?.type === "module" &&
-      (onDoc.data.kind === "thread" || onDoc.data.kind === "needs") &&
+      ((onDoc.data.kind === "thread" || onDoc.data.kind === "needs") || isCommentPinInModuleTail(onDoc, { at: commentUi.at })) &&
       commentUi.at &&
       Number.isFinite(commentUi.at.x) &&
       Number.isFinite(commentUi.at.y)
@@ -23013,7 +24135,9 @@ function sheetLinks(content, x, y, grid, items, links) {
         const b = getElementBounds(doc);
         if (!b || !boxesIntersect(b, worldVp)) continue;
         const estH = Number(doc.data.h) || 0;
-        const actualH = Math.max(el.offsetHeight || 0, el.scrollHeight || 0);
+        const actualH = (el.classList.contains("has-mark-from") || el.classList.contains("has-mark-tail"))
+          ? (el.offsetHeight || 0)
+          : Math.max(el.offsetHeight || 0, el.scrollHeight || 0);
         if (estH > 0) moduleReads.push({ docId, estH, actualH });
         continue;
       }
@@ -23415,11 +24539,13 @@ function sheetLinks(content, x, y, grid, items, links) {
       const items = sortSheetItemsForLayout(
         inSheet.map((d) => ({
           doc_id: d.doc_id,
+          key: d.data.key,
           kind: d.data.kind,
           zone: d.data.zone ?? null,
           wide: Number(d.data.content?.wide) || 0,
           w: Number(d.data.w) || MODULE_W,
           h: Number(d.data.h) || 120,
+          ...getModuleVerticalPad(d.data, nextValues),
           locked: Boolean(d.data.locked),
           x: Number(d.data.x) || 0,
           y: Number(d.data.y) || 0,
@@ -23443,7 +24569,10 @@ function sheetLinks(content, x, y, grid, items, links) {
       }
       // 图变大盖到了用户拖到图外的模块：让到旁边。这一步正在拖的那块除外
       const boxes = [...next.values()].filter((d) => !items.some((it) => it.doc_id === d.doc_id) && d.doc_id !== sheetDoc.doc_id)
-        .map((d) => ({ doc_id: d.doc_id, version: d.version, locked: Boolean(d.data.locked), x: Number(d.data.x) || 0, y: Number(d.data.y) || 0, w: Number(d.data.w) || MODULE_W, h: Number(d.data.h) || 120 }));
+        .map((d) => {
+          const pad = getModuleVerticalPad(d.data, nextValues);
+          return { doc_id: d.doc_id, version: d.version, locked: Boolean(d.data.locked), padUp: pad.up, x: Number(d.data.x) || 0, y: (Number(d.data.y) || 0) - pad.up, w: Number(d.data.w) || MODULE_W, h: (Number(d.data.h) || 120) + pad.up + pad.down };
+        });
       // 让位时板上别的东西（方块、文字、分区、图片……）也要避开；箭头、贴纸跟着各自的块走，不算
       const deleted = new Set(writes.filter((w) => w.collection === "elements" && w.op === "delete").map((w) => w.doc_id));
       const solid = [...elementsMap.values()].filter((d) => d?.data && !["module", "arrow", "sticker"].includes(d.data.type) && !deleted.has(d.doc_id)).map((d) => getElementBounds(d)).filter(Boolean);
@@ -23453,8 +24582,9 @@ function sheetLinks(content, x, y, grid, items, links) {
         if (!spot) continue;
         const from = structuredClone(next.get(box.doc_id).data);
         Object.assign(box, spot);
-        out.push({ op: "update", collection: "elements", doc_id: box.doc_id, data: spot, if_version: box.version });
-        extras.push({ doc_id: box.doc_id, version: box.version, before: from, after: { ...from, ...spot } });
+        const modPos = { x: spot.x, y: spot.y + (box.padUp || 0) };
+        out.push({ op: "update", collection: "elements", doc_id: box.doc_id, data: modPos, if_version: box.version });
+        extras.push({ doc_id: box.doc_id, version: box.version, before: from, after: { ...from, ...modPos } });
       }
       const sd = sheetDoc.data;
       const gridChanged = !Array.isArray(sd.grid) || sd.grid[0] !== res.grid[0] || sd.grid[1] !== res.grid[1];
@@ -25296,11 +26426,13 @@ function sheetLinks(content, x, y, grid, items, links) {
             doc_id: id,
             version: opTicket.versions.get(`elements/${id}`) ?? doc.version,
             prevData: structuredClone(snap),
+            key: snap.key,
             kind: snap.kind,
             zone: snap.zone ?? null,
             wide: Number(snap.content?.wide) || 0,
             w: Number(snap.w) || MODULE_W,
             h: Number(snap.h) || 120,
+            ...getModuleVerticalPad(snap),
             locked: Boolean(snap.locked),
             x: Number(snap.x) || 0,
             y: Number(snap.y) || 0,
@@ -25485,14 +26617,16 @@ function sheetLinks(content, x, y, grid, items, links) {
         const sc = liveSheetForUndo.data.content;
         for (const it of deletedModuleItems) {
           if (!isModuleInSheet(it.before, sc)) continue;
-          const by = Number(it.before.y) || 0;
-          const bh = Number(it.before.h) || 120;
+          const bPad = getModuleVerticalPad(it.before);
+          const bTop = (Number(it.before.y) || 0) - bPad.up;
+          const bBot = (Number(it.before.y) || 0) + (Number(it.before.h) || 120) + bPad.down;
           for (const ld of elementsMap.values()) {
             if (ld.doc_id === liveSheetForUndo.doc_id || !isModuleInSheet(ld.data, sc)) continue;
             if (ld.data.zone !== it.before.zone) continue;
-            const ly = Number(ld.data.y) || 0;
-            const lh = Number(ld.data.h) || 120;
-            if (by < ly + lh + SHEET.gap && by + bh + SHEET.gap > ly) {
+            const lPad = getModuleVerticalPad(ld.data);
+            const lTop = (Number(ld.data.y) || 0) - lPad.up;
+            const lBot = (Number(ld.data.y) || 0) + (Number(ld.data.h) || 120) + lPad.down;
+            if (bTop < lBot + SHEET.gap && bBot + SHEET.gap > lTop) {
               const inEntry = entry.items.some((ei) => (ei.collection || "elements") === "elements" && ei.doc_id === ld.doc_id);
               if (!inEntry) { restoredOverlapsLive = true; break; }
             }
@@ -25539,16 +26673,18 @@ function sheetLinks(content, x, y, grid, items, links) {
           if (ld.doc_id === liveSheetForUndo.doc_id || !isModuleInSheet(ld.data, sc)) continue;
           mergedRaw.push({
             doc_id: ld.doc_id, isRestored: false, version: ld.version, prevData: structuredClone(ld.data),
-            kind: ld.data.kind, zone: ld.data.zone ?? null, wide: Number(ld.data.content?.wide) || 0,
-            w: Number(ld.data.w) || MODULE_W, h: Number(ld.data.h) || 120, locked: Boolean(ld.data.locked),
+            key: ld.data.key, kind: ld.data.kind, zone: ld.data.zone ?? null, wide: Number(ld.data.content?.wide) || 0,
+            w: Number(ld.data.w) || MODULE_W, h: Number(ld.data.h) || 120, ...getModuleVerticalPad(ld.data),
+            locked: Boolean(ld.data.locked),
             x: Number(ld.data.x) || 0, y: Number(ld.data.y) || 0,
           });
         }
         for (const it of restoredInSheet) {
           mergedRaw.push({
             doc_id: it.doc_id, isRestored: true, version: null, prevData: structuredClone(it.before),
-            kind: it.before.kind, zone: it.before.zone ?? null, wide: Number(it.before.content?.wide) || 0,
-            w: Number(it.before.w) || MODULE_W, h: Number(it.before.h) || 120, locked: Boolean(it.before.locked),
+            key: it.before.key, kind: it.before.kind, zone: it.before.zone ?? null, wide: Number(it.before.content?.wide) || 0,
+            w: Number(it.before.w) || MODULE_W, h: Number(it.before.h) || 120, ...getModuleVerticalPad(it.before),
+            locked: Boolean(it.before.locked),
             x: Number(it.before.x) || 0, y: Number(it.before.y) || 0,
           });
         }
@@ -31568,7 +32704,7 @@ function sheetLinks(content, x, y, grid, items, links) {
     "border-bottom-width", "border-bottom-style", "border-bottom-color",
     "border-left-width", "border-left-style", "border-left-color",
     "border-radius", "box-shadow", "font-family", "font-size", "font-weight", "font-style",
-    "text-decoration-line", "line-height", "letter-spacing", "font-variant-numeric", "text-align",
+    "text-decoration-line", "text-decoration-thickness", "line-height", "letter-spacing", "font-variant-numeric", "text-align",
     "white-space", "overflow", "text-overflow", "overflow-wrap", "word-break", "opacity", "object-fit",
     "flex-direction", "flex-grow", "flex-shrink", "flex-basis", "align-items",
     "justify-content", "align-self", "column-gap", "row-gap",
@@ -31793,7 +32929,14 @@ function sheetLinks(content, x, y, grid, items, links) {
         }
       });
 
-      // 3. Zone arrows
+      // 3. Zone arrows (skip gutters carrying split-lines)
+      const routedLinks = computeSheetSplitLinks(doc, { forExport: true });
+      const usedGutters = new Set();
+      for (const ln of routedLinks) {
+        if (Array.isArray(ln.gutters)) {
+          for (const g of ln.gutters) usedGutters.add(g);
+        }
+      }
       if (c.arrows && zones.length >= 2) {
         const brandCol = cv("--mod-brand", isDark ? "#7ea6ff" : "#0030b8");
         const midY = b.y + grid[0] + grid[1] / 2;
@@ -31808,6 +32951,7 @@ function sheetLinks(content, x, y, grid, items, links) {
           ctx.fill();
         };
         for (let i = 0; i < zones.length - 1; i++) {
+          if (usedGutters.has(i)) continue;
           const leftZ = zones[i];
           const rightZ = zones[i + 1];
           const x1 = b.x + sheetZoneX(c, i) + zoneW + 10;
@@ -31838,6 +32982,12 @@ function sheetLinks(content, x, y, grid, items, links) {
           ctx.restore();
         }
       }
+      if (routedLinks.length) {
+        drawSplitLinksOnCanvas(ctx, routedLinks, { isDark });
+      }
+    } else {
+      const routedLinks = computeSheetSplitLinks(doc, { forExport: true });
+      if (routedLinks.length) drawSplitLinksOnCanvas(ctx, routedLinks, { isDark });
     }
     ctx.restore();
   }
@@ -31845,6 +32995,9 @@ function sheetLinks(content, x, y, grid, items, links) {
   async function drawModuleToCanvas(ctx, doc, d, b, { isDark, fgHex, timeoutMs = 1500 } = {}) {
     if (d.kind === "sheet") {
       drawSheetToCanvas(ctx, doc, d, b, { isDark });
+      return;
+    }
+    if (d.kind === "thread" && isThreadV2Content(d.content) && (Number(d.content?.graph?.total) || 0) === 0) {
       return;
     }
     const domEl = doc.doc_id ? layerElements.querySelector(`[data-doc-id="${CSS.escape(doc.doc_id)}"]`) : null;
@@ -31860,13 +33013,21 @@ function sheetLinks(content, x, y, grid, items, links) {
         } catch {}
       }
     }
-    const drawn = await drawDomViaForeignObject(ctx, domEl, b, { timeoutMs, fallbackImgObj });
+    const pad = getModuleVerticalPad(d);
+    const drawn = await drawDomViaForeignObject(ctx, domEl, b, {
+      padTop: pad.up,
+      padBottom: pad.down,
+      overflowVisible: pad.up > 0 || pad.down > 0,
+      timeoutMs,
+      fallbackImgObj,
+    });
     if (!drawn) {
       ctx.save();
       const isDecide = d.kind === "decide";
-      const bg = isDecide ? (isDark ? "#3a2f12" : "#fff4d6") : (isDark ? "#171b22" : "#ffffff");
-      const bd = isDecide ? (isDark ? "#7d6426" : "#ecc766") : (isDark ? "rgba(255,255,255,0.16)" : "rgba(11,20,36,0.14)");
-      const tx = isDecide ? (isDark ? "#ffe3a1" : "#5c4300") : (isDark ? "#eef1f6" : "#0b1424");
+      const isOld = d.kind === "old";
+      const bg = isDecide ? (isDark ? "#3a2f12" : "#fff4d6") : isOld ? (isDark ? "#1b2029" : "#f6f7f9") : (isDark ? "#171b22" : "#ffffff");
+      const bd = isDecide ? (isDark ? "#7d6426" : "#ecc766") : isOld ? (isDark ? "#394252" : "#cfd5df") : (isDark ? "rgba(255,255,255,0.16)" : "rgba(11,20,36,0.14)");
+      const tx = isDecide ? (isDark ? "#ffe3a1" : "#5c4300") : isOld ? (isDark ? "#9aa5b8" : "#5b6575") : (isDark ? "#eef1f6" : "#0b1424");
       ctx.fillStyle = bg;
       ctx.strokeStyle = bd;
       ctx.lineWidth = 1;
@@ -32077,7 +33238,9 @@ function sheetLinks(content, x, y, grid, items, links) {
       const d = getEffectiveElementData(doc);
       if (!d) continue;
       const b = getElementBounds(doc);
-      if (!b || !boxesIntersect(worldBox, b)) continue;
+      const pad = d.type === "module" ? getModuleVerticalPad(d) : { up: 0, down: 0 };
+      const hitB = b && (pad.up || pad.down) ? { x: b.x, y: b.y - pad.up, w: b.w, h: b.h + pad.up + pad.down } : b;
+      if (!b || !boxesIntersect(worldBox, hitB)) continue;
       involvedIds.push(doc.doc_id);
       const progRole = doc.doc_id ? (progSkin?.roles.get(doc.doc_id) || null) : null;
 
@@ -32930,6 +34093,9 @@ function sheetLinks(content, x, y, grid, items, links) {
           : null;
         const tblLayout = measureExportTableLayout(getExportMeasureCtx(), doc, d, domTableEl);
         includeRect(b.x, b.y, Math.max(b.w, tblLayout.totalW), Math.max(b.h, tblLayout.totalH));
+      } else if (d.type === "module") {
+        const pad = getModuleVerticalPad(d);
+        includeRect(b.x, b.y - pad.up, b.w, b.h + pad.up + pad.down);
       } else {
         includeRect(b.x, b.y, b.w, b.h);
       }
@@ -41164,7 +42330,7 @@ function sheetLinks(content, x, y, grid, items, links) {
         "#file-picker-dialog, #file-picker-backdrop, #file-view-dialog, #file-view-backdrop, " +
         "#thread-popover, .wb-image-href-badge, .wb-file-btn, #coderef-popover" +
         (activeTool === "comment" ? "" : ", .wb-coderef-badge") +
-        (activeTool === "select" && !spacePressed ? ", .wb-thread-node, .wb-thread-dot, .wb-needs-open-btn, .wb-needs-body-btn" : "")
+        (activeTool === "select" && !spacePressed ? ", .wb-thread-node, .wb-thread-dot, .wb-needs-open-btn, .wb-needs-body-btn, .wb-mod-tail-seg, .wb-mod-tail-more, .wb-thread-v2-btn" : "")
       )
     );
   }
@@ -41422,12 +42588,15 @@ function sheetLinks(content, x, y, grid, items, links) {
     if (activeTool === "comment" && e.button === 0) {
       if (hitId && elementsMap.has(hitId)) {
         const hitDoc = elementsMap.get(hitId);
+        const tailSegEl = e.target instanceof Element ? e.target.closest(".wb-mod-tail-seg") : null;
         const isThread = hitDoc?.data?.type === "module" && (hitDoc.data.kind === "thread" || hitDoc.data.kind === "needs");
-        const pt = isThread ? screenToWorld(e.clientX, e.clientY) : null;
+        const pt = (isThread || tailSegEl) ? screenToWorld(e.clientX, e.clientY) : null;
+        const segName = tailSegEl?.dataset?.tailName || "";
         openNewCommentForBlock(hitId, {
           precheckSend: false,
           focusInput: true,
           ...(pt ? { at: { x: Math.round(pt.x), y: Math.round(pt.y) } } : {}),
+          ...(segName ? { initialDraft: bi(`Idea: ${segName}\n`, `想法：${segName}\n`) } : {}),
         });
       } else {
         const pt = screenToWorld(e.clientX, e.clientY);
@@ -42040,8 +43209,9 @@ function sheetLinks(content, x, y, grid, items, links) {
           if (primaryOv && primaryOrig) {
             const mw = Number(primaryOrig.prevData.w) || MODULE_W;
             const mh = Number(primaryOrig.prevData.h) || 120;
+            const pPad = getModuleVerticalPad(primaryOrig.prevData);
             const cx = primaryOv.x + mw / 2;
-            const cy = primaryOv.y + mh / 2;
+            const cy = (primaryOv.y - pPad.up + primaryOv.y + mh + pPad.down) / 2;
             const titled = sheetTitled(sc);
             const zoneW = sheetZoneW(sc);
             const draggedSet = new Set(smd.draggedModuleIds);
@@ -42063,20 +43233,27 @@ function sheetLinks(content, x, y, grid, items, links) {
               let insertIdx = staticInZone.length;
               for (let i = 0; i < staticInZone.length; i++) {
                 const itData = staticInZone[i].data;
-                const midY = (Number(itData.y) || 0) + (Number(itData.h) || 120) / 2;
+                const itPad = getModuleVerticalPad(itData);
+                const midY = ((Number(itData.y) || 0) - itPad.up + (Number(itData.y) || 0) + (Number(itData.h) || 120) + itPad.down) / 2;
                 if (cy < midY) { insertIdx = i; break; }
               }
               const cardLeft = sx + sheetZoneX(sc, hitZoneIdx) + (titled ? SHEET.inset : 0);
               let lineY = sy + (Number(grid[0]) || 0) + (titled ? SHEET.head : 0);
               if (staticInZone.length > 0) {
-                if (insertIdx === 0) lineY = (Number(staticInZone[0].data.y) || 0) - SHEET.gap / 2;
-                else if (insertIdx >= staticInZone.length) {
+                if (insertIdx === 0) {
+                  const first = staticInZone[0].data;
+                  const fPad = getModuleVerticalPad(first);
+                  lineY = (Number(first.y) || 0) - fPad.up - SHEET.gap / 2;
+                } else if (insertIdx >= staticInZone.length) {
                   const last = staticInZone[staticInZone.length - 1].data;
-                  lineY = (Number(last.y) || 0) + (Number(last.h) || 120) + SHEET.gap / 2;
+                  const lPad = getModuleVerticalPad(last);
+                  lineY = (Number(last.y) || 0) + (Number(last.h) || 120) + lPad.down + SHEET.gap / 2;
                 } else {
                   const prev = staticInZone[insertIdx - 1].data;
                   const next = staticInZone[insertIdx].data;
-                  lineY = ((Number(prev.y) || 0) + (Number(prev.h) || 120) + (Number(next.y) || 0)) / 2;
+                  const prevPad = getModuleVerticalPad(prev);
+                  const nextPad = getModuleVerticalPad(next);
+                  lineY = ((Number(prev.y) || 0) + (Number(prev.h) || 120) + prevPad.down + (Number(next.y) || 0) - nextPad.up) / 2;
                 }
               }
               smd.dropTarget = { mode: "zone", zoneKey: targetZone.key, zoneIdx: hitZoneIdx, insertIdx };
@@ -42093,6 +43270,7 @@ function sheetLinks(content, x, y, grid, items, links) {
             }
           }
         }
+        updateSheetSplitLinksDom();
       } else if (dragState.moduleColDrag) {
         const mcd = dragState.moduleColDrag;
         const primaryModId = mcd.draggedModuleIds[0];
@@ -42683,7 +43861,7 @@ function sheetLinks(content, x, y, grid, items, links) {
 
     // Space hold for temporary pan (N17/N19)
     if (e.code === "Space" && !mod && !e.altKey) {
-      if (e.target instanceof Element && e.target.closest(".wb-thread-node, .wb-thread-dot, .wb-needs-open-btn, .wb-needs-body-btn, #thread-popover, .fb-ver-group")) return;
+      if (e.target instanceof Element && e.target.closest(".wb-thread-node, .wb-thread-dot, .wb-needs-open-btn, .wb-needs-body-btn, .wb-mod-tail-seg, .wb-mod-tail-more, .wb-thread-v2-btn, #thread-popover, .fb-ver-group")) return;
       e.preventDefault();
       if (followingAgent) stopFollowingAgent(true);
       if (!spacePressed) {
@@ -43096,11 +44274,13 @@ function sheetLinks(content, x, y, grid, items, links) {
             doc_id: cd.doc_id,
             version: cd.version,
             prevData: cd.data,
+            key: cd.data.key,
             kind: cd.data.kind,
             zone: cd.data.zone ?? null,
             wide: Number(cd.data.content?.wide) || 0,
             w: Number(cd.data.w) || MODULE_W,
             h: Number(cd.data.h) || 120,
+            ...getModuleVerticalPad(cd.data),
             locked: Boolean(cd.data.locked),
             x: Number(cd.data.x) || 0,
             y: Number(cd.data.y) || 0,
@@ -43116,11 +44296,13 @@ function sheetLinks(content, x, y, grid, items, links) {
               doc_id: dm.doc_id,
               version: dm.version,
               prevData: dm.prevData,
+              key: dm.prevData.key,
               kind: dm.prevData.kind,
               zone: drop.zoneKey,
               wide: 0,
               w: Number(dm.prevData.w) || MODULE_W,
               h: Number(dm.prevData.h) || 120,
+              ...getModuleVerticalPad(dm.prevData),
               locked: false,
               x: dm.nx,
               y: dm.ny,
