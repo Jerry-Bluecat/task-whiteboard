@@ -177,6 +177,153 @@ test('没写来处：想法接着哪条，就从那条的模块连；放弃的�
   assert.deepEqual([now.marks.map(mark => [mark.key, mark.tail?.[0].name]).sort(), now.links], [[['sit', '起来干活'], ['story', '青禾']], undefined], '删掉的贴到替它的那块');
 });
 
+// 用户在页面上锁定、拖动：直接改板上的那份
+const touch = async ({ modules, host }, key, change) => { const doc = (await modules()).get(key); host.plant(doc.doc_id, { ...doc.data, ...change }); };
+const boxOf = ({ x, y, w, h }, mark) => ({ x, y: y - (mark?.up ?? 0), w, h: h + (mark?.up ?? 0) + (mark?.down ?? 0) });
+const crash = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+// 图里的卡片连同上下两条互不相压，也不压标题、不出图
+async function soundBoard({ modules }, name) {
+  const all = await modules();
+  const { marks = [], links = [] } = all.get('__thread')?.data.content ?? {};
+  const sheet = all.get('__sheet').data;
+  const cells = [...all.values()].map(doc => doc.data).filter(data => data.zone && !['sheet', 'thread', 'needs'].includes(data.kind)).map(data => ({ key: data.key, ...boxOf(data, marks.find(mark => mark.key === data.key)) }));
+  cells.forEach((one, i) => cells.slice(i + 1).forEach(two => assert.ok(!crash(one, two), `${name}：${one.key} 压着 ${two.key}`)));
+  for (const cell of cells) assert.ok(cell.y >= sheet.y + sheet.grid[0] && cell.y + cell.h <= sheet.y + sheet.grid[0] + sheet.grid[1], `${name}：${cell.key} 出了分区`);
+  return { all, marks, links, cells };
+}
+const chain = [root, { key: 'p1', name: '学生价', after: 'q', covers: ['one'] }, { key: 'p2', name: '晚自习', after: 'p1', covers: ['two'] }, { key: 'p0', name: '送杯子', after: 'q', covers: ['low'] }];
+const one = { ...table('one', '便宜是第一眼的理由', [['价格', '九块九便宜三块'], ['场景', '下课十分钟买到']]), zone: 'old' };
+const low = { ...table('low', '每单送一个杯子', [['成本', '一个亏两块']]), zone: 'old' };
+const two = { ...table('two', '晚上八点没人卖这个', [['人群', '高三和考研的']]), zone: 'new' };
+
+test('用户锁定过东西的板：灰条和连线放不下就不画，不挡着写；0.22 的老板也一样', async t => {
+  for (const legacy of [true, false]) for (const locked of [['two'], ['one', 'low'], ['__thread'], ['__sheet'], ['one', 'low', 'two', '__thread', '__sheet']]) {
+    const s = setup(t);
+    const name = `${legacy ? '老板' : '新板'} 锁 ${locked}`;
+    // 来源那块不写想法，先不连线，锁完再说
+    assert.equal((await s.draw({ sheet: board3, modules: [one, low, two], thread: legacy ? chain : chain.map(item => item.key === 'p2' ? { ...item, after: 'q' } : item) })).ok, true);
+    if (legacy) { // 退回 0.22 的样子：没有「来自」，最下面是那张大图
+      const all = await s.modules();
+      const { data, doc_id } = all.get('__thread');
+      const up = all.get('__thread').data.content.marks.find(mark => mark.key === 'two').up;
+      await touch(s, 'two', { y: all.get('two').data.y - up });
+      s.host.plant(doc_id, { ...data, h: 700, content: { title: '思路线', ideas: data.content.ideas, wide: data.content.wide, fit: { px: 48 }, graph: { w: 1762, h: 520, now: 1400, nodes: [], lines: [] } } });
+      await touch(s, '__sheet', { h: all.get('__sheet').data.h + 644 });
+    }
+    for (const key of locked) await touch(s, key, { locked: true });
+    const frozen = await s.modules();
+    const plain = await s.draw({ needs: [{ key: 'n', text: '三天内开卖' }] });
+    // 锁了整张图或最下面那行，加一条要求会撑高、推动它，这在 0.22 也要先解锁
+    if (!locked.includes('__sheet') && !locked.includes('__thread')) assert.equal(plain.ok, true, `${name}：${JSON.stringify(plain)}`);
+    const edit = await s.draw({ modules: [{ ...two, title: '晚上八点真没人卖这个' }] });
+    if (locked.includes('two')) assert.deepEqual(edit.lockedIds, [frozen.get('two').doc_id]); else assert.equal(edit.ok, true, `${name}：${JSON.stringify(edit)}`);
+    if (!locked.includes('__thread')) {
+      const drop = await s.draw({ thread: [{ key: 'p0', state: 'dropped', why: '一个亏两块' }] });
+      if (!(legacy && locked.includes('__sheet'))) assert.equal(drop.ok, true, `${name}：${JSON.stringify(drop)}`);
+      if (drop.ok) assert.equal((await s.ideas()).p0.state, 'dropped');
+    }
+    const { all } = await soundBoard(s, name);
+    for (const key of locked) for (const field of ['x', 'y', 'w', 'h']) assert.equal(all.get(key).data[field], frozen.get(key).data[field], `${name}：动了 ${key}`);
+    // 解锁以后该有的都回来
+    for (const key of locked) await touch(s, key, { locked: false });
+    if (!locked.includes('__thread')) {
+      assert.equal((await s.draw({ thread: [{ key: 'p0', state: 'dropped', why: '一个亏了两块' }] })).ok, true);
+      assert.equal((await soundBoard(s, name)).marks.find(mark => mark.key === 'low').tail[0].idea, 'p0');
+    }
+  }
+});
+
+test('拖到图外的模块：删就真删；长出灰条也不压着大图', async t => {
+  const s = setup(t);
+  await s.draw({ sheet: board3, modules: [one, low, { ...two, from: { key: 'one', text: '九块九便宜三块' } }], thread: [root, { key: 'p1', name: '学生价', after: 'q', covers: ['one'] }] });
+  await touch(s, 'one', { x: 0, y: -300, zone: null });
+  assert.equal((await s.draw({ modules: [{ key: 'one', from: { key: 'low' } }] })).ok, true, '图外的也能补来处');
+  assert.equal((await s.draw({ modules: [{ key: 'one', from: {} }] })).ok, true);
+  const swap = await s.draw({ modules: [{ ...table('one', '改讲口味', [['甜度', '三分糖起步']]) }], thread: [{ key: 'p1', state: 'dropped', why: '太贵' }] });
+  assert.equal(swap.ok, true, JSON.stringify(swap));
+  let all = await s.modules();
+  const mark = all.get('__thread').data.content.marks.find(item => item.key === 'one');
+  assert.ok(mark.down > 0 && !crash(boxOf(all.get('one').data, mark), all.get('__sheet').data), '灰条压着大图');
+  const gone = await s.draw({ remove: ['one'], thread: [{ key: 'p3', name: '口味', after: 'q', state: 'dropped', why: '都差不多', covers: ['one'] }] });
+  assert.deepEqual([gone.ok, gone.removed], [true, ['one']]);
+  all = await s.modules();
+  assert.equal(all.has('one'), false);
+  assert.equal(all.get('two').data.kind, 'table');
+  assert.equal((await s.draw({ thread: [{ key: 'p3', why: '都差不多' }] })).unchanged, true, '删完就稳定了');
+  assert.deepEqual((await s.history('idea', 'p3')).refs.map(ref => ref.content.title), ['改讲口味']);
+});
+
+test('原句：照画面抄都收，数字编的不收；同一行用上了就不打叉', async t => {
+  const { draw, modules } = setup(t);
+  const src = { key: 'src', kind: 'table', zone: 'old', title: '上周卖得怎么样', cols: ['看点', '数', '说明'], rows: [['转化率 3.5%', 1200, '共 1,200 单，等了 3-5 天'], ['考试党', null, '晚自习课间'], ['家长', 40, '掏钱的人']] };
+  const flow = { key: 'way', kind: 'flow', zone: 'old', title: '三步开张', mermaid: 'flowchart TD\n  a["第一步(选址)"] --> b["签约<br/>付定金"]\n  b -->|三天内| c[开门]' };
+  const bars = { key: 'hot', kind: 'chart', chart: 'bar', zone: 'old', title: '哪条最热', unit: '万', source: '虚构数据', items: [{ name: '摇杯', value: 1504 }, { name: '杯底', value: 310 }] };
+  assert.equal((await draw({ sheet: board3, modules: [src, flow, bars, two] })).ok, true);
+  const from = (key, text) => draw({ modules: [{ key: 'two', from: { key, text } }], dryRun: true });
+  for (const [key, text] of [['src', '转化率 3.5%'], ['src', '1200'], ['src', '1,200 单'], ['src', '5 天'], ['src', '晚自习课间'], ['way', '第一步(选址)'], ['way', '签约 付定金'], ['way', '三天内'], ['hot', '1,504万'], ['hot', '摇杯']]) assert.equal((await from(key, text)).ok, true, text);
+  for (const [key, text] of [['src', '转化率 99%'], ['src', '转化率 35%'], ['src', '8888 单'], ['src', '200 单'], ['src', '2026'], ['hot', '504万']]) assert.equal((await from(key, text)).field, 'modules[0].from.text', text);
+  assert.equal((await from('src', '考试党\n家长')).field, 'modules[0].from.text');
+  assert.equal((await draw({ modules: [{ key: 'two', from: { key: 'src', text: '晚自习课间' } }], remove: ['src'], thread: [root, { key: 'last', name: '看上周', after: 'q', state: 'dropped', why: '样本太小', covers: ['src'] }] })).ok, true);
+  const [tail] = (await modules()).get('__thread').data.content.marks.find(mark => mark.key === 'src').tail;
+  assert.deepEqual([tail.used.map(row => row.text), tail.cut], [['晚自习课间'], ['转化率 3.5%', '家长']]);
+});
+
+test('去掉自动连的线；没选中的方案不冒领别人的内容；横条和结论不能写来处', async t => {
+  const { draw, modules, history, ideas } = setup(t);
+  await draw({ sheet: board3, modules: [one, low, two, { key: 'top', kind: 'hero', title: '先卖晚自习' }], thread: chain });
+  assert.equal((await modules()).get('__thread').data.content.links.length, 1);
+  assert.equal((await draw({ modules: [{ key: 'two', from: {} }] })).ok, true);
+  assert.equal((await modules()).get('__thread').data.content.links, undefined);
+  assert.equal((await draw({ modules: [{ ...low, title: '每单都送一个杯子' }] })).ok, true);
+  assert.equal((await modules()).get('__thread').data.content.links, undefined, '去掉了就别再连上');
+  assert.equal((await draw({ modules: [{ key: 'two', from: { key: 'one' } }] })).ok, true);
+  assert.equal((await modules()).get('__thread').data.content.links.length, 1);
+  assert.equal((await draw({ modules: [{ key: 'top', from: { key: 'one' } }] })).field, 'modules[0].from');
+  // 从没有过自己模块的方案
+  assert.equal((await draw({ thread: [{ key: 'no', name: '办公室团购', after: 'q', state: 'dropped', why: '起送太多', covers: ['one'] }] })).ok, true);
+  let seen = await history('idea', 'no');
+  assert.deepEqual([seen.refs, seen.live], [[], []]);
+  assert.equal((await modules()).get('__thread').data.content.marks.find(mark => mark.key === 'one').tail[0].idea, 'no');
+  // 贴着的那块后来删了，它也不冒领；换回来在走，不算占着那块
+  assert.equal((await draw({ thread: [{ key: 'no', state: 'on' }] })).ok, true);
+  assert.equal((await ideas()).no.covers, undefined);
+});
+
+test('最下面那行被用户删了：灰卡和拆分都留着，提想法就一起回来', async t => {
+  const { draw, modules, call } = setup(t);
+  await draw({ sheet: board3, modules: [one, { ...two, from: { key: 'one', text: '九块九便宜三块' } }], thread: [root, { key: 'p1', name: '学生价', after: 'q', covers: ['one'] }] });
+  await draw({ remove: ['one'], modules: [low], thread: [{ key: 'p1', state: 'dropped', why: '太贵' }] });
+  const line = (await modules()).get('__thread');
+  assert.equal((await call('board_page_commit', { expectedSession: 'task-a', board: 'project', writes: [{ op: 'delete', collection: 'elements', doc_id: line.doc_id, if_version: line.version }] })).ok, true);
+  assert.equal((await draw({ modules: [{ ...low, title: '每单都送一个杯子' }] })).ok, true);
+  let all = await modules();
+  assert.deepEqual([all.has('__thread'), all.get('one').data.kind], [false, 'old']);
+  assert.equal((await draw({ thread: [{ key: 'p4', name: '先试两天', after: 'q' }] })).ok, true);
+  all = await modules();
+  const now = all.get('__thread').data.content;
+  assert.deepEqual([now.ideas.map(idea => idea.key), now.links.length, now.splits.length, all.get('one').data.kind], [['q', 'p1', 'p4'], 1, 1, 'old']);
+});
+
+test('换过很多次、次次都拆出新块：每条线都在；满了先收灰卡', async t => {
+  const s = setup(t);
+  const words = ['甲乙丙丁戊己', '子丑寅卯辰巳', '赤橙黄绿青蓝', '东南西北中间', '春夏秋冬四季'];
+  await s.draw({ sheet: board3, modules: [low], thread: [root] });
+  for (const [i, text] of words.entries()) {
+    assert.equal((await s.draw({ modules: [{ ...table('src', `${text}的说法`, [[text, text], [`${text}二`, '别的']]), zone: 'old' }], thread: [...(i ? [{ key: `v${i - 1}`, state: 'dropped', why: '换一种' }] : []), { key: `v${i}`, name: `第${i}种`, after: 'q', covers: ['src'] }] })).ok, true);
+    assert.equal((await s.draw({ modules: [{ ...table(`n${i}`, `从${text}来`, [['一', '二']]), zone: 'new', from: { key: 'src', text } }] })).ok, true);
+  }
+  assert.equal((await s.draw({ remove: ['src'], thread: [{ key: 'v4', state: 'dropped', why: '都不用' }] })).ok, true);
+  const { links, marks } = await soundBoard(s, '拆五次');
+  assert.deepEqual(links.map(link => link.to).sort(), ['n0', 'n1', 'n2', 'n3', 'n4']);
+  assert.equal(marks.find(mark => mark.key === 'src').tail[0].more, 2);
+  const more = Array.from({ length: 33 }, (_, i) => ({ ...table(`m${i}`, `第 ${i} 块`, [['一', '二']]), zone: 'new' }));
+  assert.equal((await s.draw({ modules: more.slice(0, 20) })).ok, true);
+  assert.equal((await s.draw({ modules: more.slice(20) })).ok, true);
+  assert.equal((await s.modules()).get('src').data.kind, 'old', '正好 40 块');
+  assert.equal((await s.draw({ modules: [{ ...table('last', '再加一块', [['一', '二']]), zone: 'new' }] })).ok, true);
+  assert.equal((await s.modules()).has('src'), false, '满了先收灰卡');
+});
+
 test('0.22 的老板：想法一条不丢，写一次就换成新画法', async t => {
   const { draw, modules, host, call } = setup(t);
   await draw({ modules: [cheap], thread: [root, { key: 'a', name: '学生价', after: 'q', covers: ['pitch'] }, { key: 'b', name: '送杯子', after: 'q', state: 'dropped', why: '一个亏两块' }] });

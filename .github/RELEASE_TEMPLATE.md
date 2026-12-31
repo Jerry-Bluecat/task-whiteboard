@@ -12,7 +12,7 @@ This version needs no new permissions.
 
 ## Good to know
 
-- A board drawn with 0.22.0 changes the next time an agent draws on it. No idea is lost. Older boards do not record where a module came from, so lines appear only from now on, or when the agent adds the source.
+- A board drawn with 0.22.0 changes the next time an agent draws on it. No idea is lost. Older boards do not record which line a module came from, so the exact line appears when the agent adds the source.
 - Codex and Antigravity do not share the conversation or report compaction. There the agent records requirements by itself.
 - The agent decides what counts as a requirement, so glance over the list now and then.
 - Automated tests run on Windows. The plugin has not been tried in Cindy on a Windows PC yet, so please report what you find.

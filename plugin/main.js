@@ -3067,6 +3067,7 @@ const SPLIT_TEXT_EM = 20;
 const MAX_TAIL_SECTIONS = 3;
 const MAX_TAIL_CUTS = 3;
 const OLD_KIND = 'old';
+const FROM_IN_ZONE = '只有放在分区里的模块能从别的拆出来';
 const splitPlain = text => String(text ?? '').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
 const splitClip = (text, em) => {
   if (moduleTextWidth(text, 100) <= em * 100) return text;
@@ -3075,25 +3076,52 @@ const splitClip = (text, em) => {
   return `${out.trim()}…`;
 };
 const splitShort = title => splitClip(String(title).split(/[：:，,。！!？?；;|｜]/)[0].trim() || String(title), 5);
-// 一个模块里一行一行的内容，各取打头的字
+// 核对原句用：标点空格不算，数字要一个不差（1,200 和 1200 算一样；3.5 和 35、200 和 1200 不算）
+const quoteForm = text => splitPlain(String(text).replace(/(\d)[,，](?=\d{3}(?!\d))/g, '$1').replace(/(\d)\.(?=\d)/g, '$1point').replace(/(\d)[\s\p{P}\p{S}]+(?=\d)/gu, '$1\u0001'));
+const quotes = (line, text) => {
+  const [all, part] = [quoteForm(line), quoteForm(text)];
+  for (let i = part ? all.indexOf(part) : -1; i >= 0; i = all.indexOf(part, i + 1)) {
+    if (!(/^\d/.test(part) && /\d(?:point)?$/.test(all.slice(0, i))) && !(/\d$/.test(part) && /^(?:point)?\d/.test(all.slice(i + part.length)))) return true;
+  }
+  return false;
+};
+// 画面上看得到的一句一句；数字带上单位
+const QUOTE_SKIP = new Set(['mark', 'src', 'unit', 'chart', 'wide', 'fit', 'widths', 'focus', 'width', 'height', 'recommend']);
+function quoteLines(value, unit = '') {
+  if (typeof value === 'string') return [value];
+  if (typeof value === 'number') return [`${value}${unit}`];
+  if (Array.isArray(value)) return value.flatMap(item => quoteLines(item, unit));
+  if (!isObject(value)) return [];
+  const own = typeof value.unit === 'string' ? value.unit : unit;
+  return Object.entries(value).flatMap(([key, item]) => {
+    if (QUOTE_SKIP.has(key)) return [];
+    if (key === 'graph') return quoteLines((item?.nodes ?? []).map(node => node.text)).concat(quoteLines((item?.edges ?? []).map(edge => edge.label)));
+    if (key === 'mermaid') return value.graph ? [] : [...String(item).matchAll(/[[({|>"]+([^[\](){}|"\n]+)[\])}|"]+/g)].map(hit => hit[1].replace(/<br\s*\/?>/gi, ' '));
+    return quoteLines(item, own);
+  });
+}
+// 一个模块里一行一行的内容：text 是打头的字，lines 是这行里每一句
 function moduleParts(kind, content) {
-  const names = list => (list ?? []).map(item => item?.name ?? item?.text).filter(text => typeof text === 'string' && text);
-  if (kind === 'table') return (content.rows ?? []).map(row => cellText(row[0])).filter(text => text && text !== '—');
-  if (kind === 'decide') return names(content.options);
-  if (kind === 'mindmap') return names(content.branches);
-  if (kind === 'chart' && content.chart === 'line') return names(content.series);
-  if (kind === 'flow') return names(content.graph?.nodes);
-  return names(content.items);
+  const rows = list => (list ?? []).map(item => ({ text: item?.name ?? item?.text, lines: quoteLines(item, content.unit) })).filter(part => typeof part.text === 'string' && part.text);
+  if (kind === 'table') return (content.rows ?? []).map(row => ({ text: cellText(row.find(cell => cell !== null && cell !== '') ?? null), lines: quoteLines(row) })).filter(part => part.text && part.text !== '—');
+  if (kind === 'decide') return rows(content.options);
+  if (kind === 'mindmap') return rows(content.branches);
+  if (kind === 'chart' && content.chart === 'line') return rows(content.series);
+  if (kind === 'flow') return rows(content.graph?.nodes);
+  return rows(content.items);
 }
 // modules：能贴、能连的模块 key → 标题；olds：拆过东西的旧想法 → 它当时那块的 { kind, content }
-function splitMarks({ ideas, splits, modules, olds }) {
+// bare：用户锁定、上下加不了条的模块，旧想法不贴、「来自」不写，线直接接卡片边。apart：说了不要自动连线的
+function splitMarks({ ideas, splits, modules, olds, bare = new Set(), apart = [] }) {
   const { nodes } = threadTree(ideas);
   const alive = node => (node.idea.state === 'dropped' ? [] : node.idea.covers ?? []).filter(key => modules.has(key));
-  const taken = new Set(splits.map(split => split.to));
+  const taken = new Set([...splits.map(split => split.to), ...apart]);
   // 放弃的贴哪：它原来的模块还在就贴那块；不在了，后面接它的、或同一个问题里唯一还有模块的那条替它带着；都没有就不上图
   const homeOf = node => {
     const own = (node.idea.refs ?? []).slice().sort((a, b) => b.seq - a.seq).find(ref => modules.has(ref.key));
     if (own) return own.key;
+    const named = (node.idea.covers ?? []).find(key => modules.has(key));
+    if (named) return named;
     const below = threadInside(node).flatMap(alive)[0];
     if (below) return below;
     const parent = nodes.get(node.idea.after);
@@ -3107,13 +3135,14 @@ function splitMarks({ ideas, splits, modules, olds }) {
     if (node.idea.state !== 'dropped') continue;
     const home = homeOf(node);
     if (home === null) { loose.push(node.idea); continue; }
+    if (bare.has(home)) continue;
     if (!homes.has(home)) homes.set(home, []);
     homes.get(home).push(node.idea);
   }
   const marks = new Map();
   const markOf = key => { if (!marks.has(key)) marks.set(key, { key }); return marks.get(key); };
   const links = [];
-  const strip = (to, key, title, text) => Object.assign(markOf(to), { up: SPLIT_UP, from: { key, title, ...(text ? { text } : {}) } });
+  const strip = (to, key, title, text) => bare.has(to) ? null : Object.assign(markOf(to), { up: SPLIT_UP, from: { key, title, ...(text ? { text } : {}) } });
   for (const [home, group] of homes) {
     group.sort((a, b) => (b.endAt ?? b.at) - (a.endAt ?? a.at) || nodes.get(b.key).i - nodes.get(a.key).i);
     const mine = idea => splits.filter(split => split.idea === idea.key && split.key === home);
@@ -3126,9 +3155,9 @@ function splitMarks({ ideas, splits, modules, olds }) {
       const rows = new Map();
       const old = olds.get(idea.key);
       const parts = old ? moduleParts(old.kind, old.content) : [];
-      const hits = (part, text) => { const [a, b] = [splitPlain(part), splitPlain(text)]; return Boolean(a && b) && (a.includes(b) || b.includes(a)); };
+      const kept = part => mine(idea).some(split => split.text && part.lines.some(line => quotes(line, split.text)));
       for (const split of mine(idea)) {
-        const text = split.text ? parts.find(part => hits(part, split.text)) ?? split.text : split.title;
+        const text = !split.text ? split.title : parts.find(part => quotes(part.text, split.text))?.text ?? split.text;
         rows.set(text, [...(rows.get(text) ?? []), split]);
       }
       if (rows.size) {
@@ -3137,7 +3166,7 @@ function splitMarks({ ideas, splits, modules, olds }) {
           for (const split of group) links.push({ from: home, y: at - 25, to: split.to });
           return { text: splitClip(text, SPLIT_TEXT_EM), to: splitShort(modules.get(group[0].to)), ...(group.length > 1 ? { n: group.length } : {}), y: at - 25 };
         });
-        const cut = mine(idea).some(split => !split.text) ? [] : parts.filter(part => !mine(idea).some(split => hits(part, split.text)));
+        const cut = mine(idea).some(split => !split.text) ? [] : parts.filter(part => !kept(part)).map(part => part.text);
         if (cut.length) section.cut = cut.slice(0, MAX_TAIL_CUTS).map(part => splitClip(part, 26));
         if (cut.length > MAX_TAIL_CUTS) section.rest = cut.length - MAX_TAIL_CUTS;
         at += 42 * ((section.cut?.length ?? 0) + (section.rest ? 1 : 0));
@@ -3147,10 +3176,12 @@ function splitMarks({ ideas, splits, modules, olds }) {
       return section;
     });
     Object.assign(markOf(home), { down: y, tail });
+    // 排不下、收进「更早还有 n 条」的：线从那一行出来
+    for (const idea of group) if (!shown.includes(idea)) for (const split of mine(idea)) links.push({ from: home, y: 31, to: split.to });
   }
   for (const split of splits) {
     strip(split.to, split.key, split.title, split.text);
-    if (!split.idea && modules.has(split.key)) links.push({ from: split.key, to: split.to });
+    if ((!split.idea || bare.has(split.key)) && modules.has(split.key)) links.push({ from: split.key, to: split.to });
   }
   // 没写 from 的：想法从哪条来、那条还有模块在图上，就从那块连过来
   for (const node of nodes.values()) {
@@ -3178,6 +3209,7 @@ function threadExtras(source) {
       moduleObject(item, at, ['to', 'key', 'title', 'text', 'idea', 'name']);
       return { to: key(item.to, at), key: key(item.key, at), ...text(item, 'title', true, at), ...text(item, 'text', false, at), ...(item.idea === undefined ? {} : { idea: key(item.idea, at) }), ...text(item, 'name', true, at) };
     }),
+    ...some(source, 'apart', MAX_COLUMN_MODULES, key),
     ...some(source, 'marks', MAX_COLUMN_MODULES, (item, at) => {
       moduleObject(item, at, ['key', 'up', 'down', 'from', 'tail']);
       if (item.from !== undefined) moduleObject(item.from, at, ['key', 'title', 'text']);
@@ -3340,7 +3372,7 @@ function moduleBody(kind, source) {
   switch (kind) {
     case 'sheet': return sheetContent(source);
     case 'thread': {
-      moduleObject(source, '', ['title', 'ideas', 'splits', 'marks', 'links', 'wide', 'fit', 'graph']);
+      moduleObject(source, '', ['title', 'ideas', 'splits', 'apart', 'marks', 'links', 'wide', 'fit', 'graph']);
       const ideas = threadIdeas(source);
       const wide = moduleWide(source) || 1834;
       const extras = threadExtras(source);
@@ -8195,13 +8227,14 @@ function createBoardBackend(host, options = {}) {
         if (!isObject(from) || !keysFit(from, ['key', 'text']) || !isModuleKey(from.key) || OWN_KEYS.includes(from.key)) return bad(`${at}.from`, '{ key: "从哪个模块拆出来", text: "照原文抄的一小段" }；去掉写 {}');
         if (from.key === key) return bad(`${at}.from.key`, '不能从自己拆出来；同一块换内容不用写 from');
         const text = from.text === undefined ? '' : typeof from.text === 'string' ? from.text.trim() : null;
-        if (text === null || (from.text !== undefined && splitPlain(text).length < 2) || moduleTextWidth(text ?? '', 100) > SPLIT_TEXT_EM * 100) return bad(`${at}.from.text`, `照原文抄一小段，2 个字以上，最多 ${SPLIT_TEXT_EM} 个汉字宽（英文约 ${Math.floor(SPLIT_TEXT_EM * 1.8)} 个字母）`);
+        if (text === null || /[\u0000-\u001f\u007f\u2028\u2029]|\*\*/.test(text) || (from.text !== undefined && splitPlain(text).length < 2) || moduleTextWidth(text ?? '', 100) > SPLIT_TEXT_EM * 100) return bad(`${at}.from.text`, `照原文抄一小段，只能一行，2 个字以上，最多 ${SPLIT_TEXT_EM} 个汉字宽（英文约 ${Math.floor(SPLIT_TEXT_EM * 1.8)} 个字母）`);
       }
       const doc = byKey.get(key);
       // 只给 key 加 zone、after 或 from：不改内容
       if (kind === undefined && !Object.keys(source).length && !has(raw, 'wide') && !has(raw, 'codeRef')) {
         if (!doc) return bad(`${at}.kind`, `没有叫「${key}」的模块可挪；新画的要给 kind、title 和内容。${known()}`);
         if (after === undefined && zone === undefined && !has(raw, 'from')) return bad(at, '只挪位置时给 zone 或 after');
+        if (origin.from && (doc.data.content?.wide || ['hero', 'decide', OLD_KIND].includes(doc.data.kind))) return bad(`${at}.from`, FROM_IN_ZONE);
         wanted.push({ at, key, kind: doc.data.kind, after, zone, ...origin, move: true });
         continue;
       }
@@ -8223,14 +8256,14 @@ function createBoardBackend(host, options = {}) {
       const across = WIDE_KINDS.includes(kind) && (wide ?? (doc?.data.kind === kind && Boolean(doc.data.content?.wide)));
       // 横着排的流程图能不能放下，后面按整张图的宽再查；这里按竖排查会误拒
       if (!checked.ok && !(across && checked.field === 'mermaid')) return bad(`${at}.${checked.field}`, checked.expected);
-      if (origin.from && (across || ['hero', 'decide'].includes(kind))) return bad(`${at}.from`, '只有放在分区里的模块能从别的拆出来');
+      if (origin.from && (across || ['hero', 'decide'].includes(kind))) return bad(`${at}.from`, FROM_IN_ZONE);
       wanted.push({ at, key, kind, after, zone, ...origin, codeRef, source, content: checked.content, wide: across, same: kept === true });
     }
 
     // ---- 思路线：换掉大半旧内容、删掉模块，要先说是更新还是换了想法
     const trail = await threadUpdate(board, args.thread ?? [], { byKey, wanted, removed, tidied, bad });
     if (trail.fail) return trail.fail;
-    const origins = await splitUpdate(board, trail.all, { byKey, wanted, removed, bad });
+    const origins = await splitUpdate(board, trail.all, { byKey, wanted, removed, touched: Boolean(args.thread?.length), bad });
     if (origins.fail) return origins.fail;
     const asked = await needsUpdate(board, args.needs ?? [], args.summary, { byKey, bad });
     if (asked.fail) return asked.fail;
@@ -8281,7 +8314,7 @@ function createBoardBackend(host, options = {}) {
       const doc = byKey.get(item.key);
       let entry = list.find(other => other.key === item.key);
       if (asideKeys.has(item.key) && (item.zone === undefined || auto)) {
-        if (item.move || item.after !== undefined || item.zone !== undefined) return bad(`${item.at}.${item.zone !== undefined ? 'zone' : 'after'}`, `「${item.key}」被用户拖到图外了，只能改内容`);
+        if ((item.move && !has(item, 'from')) || item.after !== undefined || item.zone !== undefined) return bad(`${item.at}.${item.zone !== undefined ? 'zone' : 'after'}`, `「${item.key}」被用户拖到图外了，只能改内容`);
         continue;
       }
       if (!entry) {
@@ -8325,34 +8358,69 @@ function createBoardBackend(host, options = {}) {
     // 内容拆走了、自己又要删的：留一张灰卡，线才有地方出来。拆出去的都没了，灰卡也收走
     for (const key of origins.keep) {
       const entry = list.find(item => item.key === key);
-      if (!entry) continue;
+      if (!entry) { // 用户拖到图外的：那里连不了线，留着没用，真删
+        removed.add(key);
+        aside.splice(aside.findIndex(doc => doc.data.key === key), 1);
+        asideKeys.delete(key);
+        continue;
+      }
       const { title } = entry.doc.data.content;
       if (!auto && !zones.some(zone => zone.key === entry.zone)) entry.zone = zones[0].key;
       Object.assign(entry, { kind: OLD_KIND, source: { title, was: entry.doc.data.kind } });
       changed.set(key, { at: 'remove', key, kind: OLD_KIND });
     }
+    // 满了先收灰卡，不让它挡住新内容
+    const count = () => [...list, ...aside.map(doc => doc.data)].filter(item => !OWN_KINDS.includes(item.kind)).length;
+    for (let gray; count() > MAX_COLUMN_MODULES && (gray = list.find(item => item.kind === OLD_KIND && !item.locked)); ) {
+      list.splice(list.indexOf(gray), 1);
+      changed.delete(gray.key);
+      removed.add(gray.key);
+    }
     const pinned = item => !isHead(item) && !item.wide && !OWN_KINDS.includes(item.kind);
     const spots = new Map([...list, ...aside.map(doc => ({ key: doc.data.key, kind: changed.get(doc.data.key)?.kind ?? doc.data.kind, source: changed.get(doc.data.key)?.source ?? doc.data.content }))]
       .filter(pinned).map(item => [item.key, item.source.title]));
     const splitsOn = origins.splits.filter(item => spots.has(item.to)).map(item => ({ ...item, name: spots.get(item.to) }));
-    const drawn = splitMarks({ ideas: trail.all, splits: splitsOn, modules: spots, olds: origins.olds });
-    const extra = { ...(splitsOn.length ? { splits: splitsOn } : {}), ...(drawn.marks.length ? { marks: drawn.marks } : {}), ...(drawn.links.length ? { links: drawn.links } : {}) };
-    const notes = { ideas: trail.all, ...extra };
-    const kept = byKey.get(THREAD_KEY)?.data.content;
-    const stale = kept && (kept.graph?.v !== 2 || canonicalStringify({ ideas: kept.ideas, splits: kept.splits, marks: kept.marks, links: kept.links }) !== canonicalStringify({ splits: undefined, marks: undefined, links: undefined, ...notes }));
-    const trailSource = trail.ideas || stale || (!kept && splitsOn.length) ? notes : null;
-    const markOf = new Map(drawn.marks.map(mark => [mark.key, mark]));
-    const total = [...list, ...aside.map(doc => doc.data)].filter(item => !OWN_KINDS.includes(item.kind)).length;
+    const apart = origins.apart.filter(key => spots.has(key) && !splitsOn.some(item => item.to === key));
+    const trailDoc = byKey.get(THREAD_KEY);
+    const kept = trailDoc?.data.content;
+    // 怎么画有几种：照新的画；'stored' 上下两条照板上存的；一组 key，这几块不画；'still' 最下面那行连同上下两条整个不动（用户锁了它、这次又没动想法）
+    const paperLocked = sheetDoc?.data.locked === true;
+    const sourced = wanted.some(item => has(item, 'from'));
+    const calm = Boolean(kept) && !trail.ideas;
+    const still = calm && (trailDoc.data.locked === true || (paperLocked && !sourced));
+    let drawn, markOf, way;
+    const decorate = how => {
+      way = how;
+      if (how === 'still') drawn = { marks: kept.marks ?? [], links: kept.links ?? [], loose: [] };
+      else {
+        drawn = splitMarks({ ideas: trail.all, splits: splitsOn, modules: spots, olds: origins.olds, bare: new Set(Array.isArray(how) ? how : []), apart });
+        if (how === 'stored') Object.assign(drawn, { marks: (kept?.marks ?? []).filter(mark => spots.has(mark.key)), links: (kept?.links ?? []).filter(link => spots.has(link.from) && spots.has(link.to)) });
+      }
+      markOf = new Map(drawn.marks.map(mark => [mark.key, mark]));
+      const notes = { ideas: trail.all };
+      for (const [name, items] of Object.entries({ splits: splitsOn, apart, marks: drawn.marks, links: drawn.links })) if (items.length) notes[name] = items;
+      const shape = ({ ideas, splits, apart: alone, marks, links }) => canonicalStringify([ideas, splits ?? 0, alone ?? 0, marks ?? 0, links ?? 0]);
+      const stale = kept && (kept.graph?.v !== 2 || shape(kept) !== shape(notes));
+      let entry = list.find(item => item.key === THREAD_KEY);
+      if (how !== 'still' && (trail.ideas || stale || (!kept && (splitsOn.length || apart.length)))) {
+        if (!entry) list.push(entry = { key: THREAD_KEY, kind: 'thread', doc: trailDoc ?? null, zone: null, wide: true, locked: false, x: 0, y: 0 });
+        entry.source = notes;
+        changed.set(THREAD_KEY, { at: 'thread', key: THREAD_KEY, kind: 'thread' });
+      } else if (changed.delete(THREAD_KEY)) {
+        if (entry.doc) entry.source = kept; else list.splice(list.indexOf(entry), 1);
+      }
+      // 要求、思路线永远在最下面
+      list.sort((a, b) => OWN_KINDS.indexOf(a.kind) - OWN_KINDS.indexOf(b.kind));
+    };
+    const total = count();
     if (total > MAX_COLUMN_MODULES) return limitFailure('BATCH_TOO_LARGE', total, MAX_COLUMN_MODULES);
-    for (const [key, kind, source] of [[NEEDS_KEY, 'needs', asked.source], [THREAD_KEY, 'thread', trailSource]]) {
-      if (!source) continue;
-      let entry = list.find(item => item.key === key);
-      if (!entry) list.push(entry = { key, kind, doc: byKey.get(key) ?? null, zone: null, wide: true, locked: false, x: 0, y: 0 });
-      entry.source = source;
-      changed.set(key, { at: kind, key, kind });
+    if (asked.source) {
+      let entry = list.find(item => item.key === NEEDS_KEY);
+      if (!entry) list.push(entry = { key: NEEDS_KEY, kind: 'needs', doc: byKey.get(NEEDS_KEY) ?? null, zone: null, wide: true, locked: false, x: 0, y: 0 });
+      entry.source = asked.source;
+      changed.set(NEEDS_KEY, { at: 'needs', key: NEEDS_KEY, kind: 'needs' });
     }
-    // 要求、思路线永远在最下面
-    list.sort((a, b) => OWN_KINDS.indexOf(a.kind) - OWN_KINDS.indexOf(b.kind));
+    decorate(still ? 'still' : []);
     const cells = () => list.filter(item => !isHead(item) && !item.wide);
     if (!auto) {
       const lost = cells().filter(item => !zones.some(zone => zone.key === item.zone)).map(item => item.key);
@@ -8363,11 +8431,11 @@ function createBoardBackend(host, options = {}) {
     }
 
     // ---- 尺寸：先定整张多宽，再算每块多高
-    const hasWide = list.some(item => item.wide);
     const heights = new Map();
     const finish = (item, inner) => {
       const wideW = item.kind === 'hero' ? inner - (list.some(other => other.kind === 'decide') && inner >= SHEET.col + SHEET.gutter + 900 ? SHEET.col + SHEET.gutter : 0) : item.wide ? inner : 0;
       const id = `${item.key}/${wideW}`;
+      if (item.key === THREAD_KEY) heights.delete(id); // 几种画法轮着试，每次内容不同
       const old = item.doc?.data;
       // 没改内容、宽也没变的照板上存的高：旧版估的高和现在差几像素时，不能只按新高排却不改它
       if (old && item.source === old.content && old.w === (wideW || SHEET.col)) return { content: old.content, w: old.w, h: old.h };
@@ -8388,7 +8456,7 @@ function createBoardBackend(host, options = {}) {
     };
     const build = (names, given) => {
       const content = { zones: names, ...(arrows ? { arrows: true } : {}), ...(given ? {} : { auto: true }), inner: 0 };
-      content.inner = Math.max(SHEET.col, sheetZonesW(content), hasWide || !names.length ? 1834 : 0);
+      content.inner = Math.max(SHEET.col, sheetZonesW(content), list.some(item => item.wide) || !names.length ? 1834 : 0);
       return content;
     };
     // 没定分区：按顺序切成几列，挑最接近 1.6 : 1 的一种；同一种切法里让最高的一列尽量矮
@@ -8413,58 +8481,78 @@ function createBoardBackend(host, options = {}) {
       return Array.from({ length: count }, (_, k) => ({ key: `c${k + 1}` }));
     };
     let plan;
-    const at = { x: sheetDoc?.data.x ?? 0, y: sheetDoc?.data.y ?? 0 };
-    try {
-      if (auto) {
-        const count = cells().length;
-        const options = count ? Array.from({ length: Math.min(MAX_SHEET_ZONES, count) }, (_, i) => i + 1).filter(k => k > 1 || count === 1) : [0];
-        const score = k => { const { w, h } = arrange(build(k ? split(k) : [], false), at.x, at.y); return Math.abs(Math.log(w / h / 1.6)); };
-        // 用户锁定的块钉住了位置，重新切列会把别的块切到它身上：有锁定就保持原来的列
-        const keep = before && list.some(item => item.locked && !isHead(item)) && cells().every(item => zones.some(zone => zone.key === item.zone));
-        const chosen = keep ? null : options.map(k => [score(k), k]).sort((a, b) => a[0] - b[0] || a[1] - b[1])[0][1];
-        plan = arrange(build(keep ? zones : chosen ? split(chosen) : [], false), at.x, at.y);
-      } else plan = arrange(build(zones, true), at.x, at.y);
-    } catch (error) {
-      if (!error.failed) throw error;
-      const { item, problem: failed } = error.failed;
-      return bad(`${changed.get(item.key)?.at ?? `「${item.key}」`}.${failed.field}`, failed.expected);
-    }
-
-    // ---- 放哪：已有的大图不动；第一次放先看原来那列、进度区右边有没有空，没有就放在所有内容右边
+    const at = { x: 0, y: 0 };
     const mine = new Set(all.map(doc => doc.doc_id));
     for (const doc of aside) mine.delete(doc.doc_id);
-    const occupied = occupiedBoxes(elements, mine);
     const progressMeta = elements.length ? await m11ProgressMeta(board) : null;
     const hasProgress = isProgressDoc(progressMeta);
-    if (!sheetDoc) {
-      const zone = hasProgress ? elements.find(doc => doc.doc_id === progressMeta.targets.containerId)?.data : null;
-      const spots = [
-        ...(column ? [{ x: column.x - SHEET.pad, y: column.y - SHEET.pad }] : []),
-        ...(orphan ? [{ x: Math.min(...list.filter(item => item.doc).map(item => item.x)) - SHEET.pad, y: Math.min(...list.filter(item => item.doc).map(item => item.y)) - SHEET.pad }] : []),
-        ...(isBox(zone) ? [{ x: zone.x + zone.w + DRAW_MARGIN, y: zone.y - SECTION_BAND }] : []),
-      ];
-      const spot = occupied.length ? spots.find(({ x, y }) => occupied.every(box => !touches({ x, y, w: plan.w, h: plan.h }, box, 0)))
-        ?? { x: Math.max(...occupied.map(box => box.x + box.w)) + DRAW_MARGIN, y: Math.min(...occupied.map(box => box.y)) } : spots[0] ?? at;
-      plan = arrange(plan.content, Math.round(spot.x), Math.round(spot.y));
-      Object.assign(at, { x: Math.round(spot.x), y: Math.round(spot.y) });
-    }
+    const lift = key => markOf.get(key)?.up ?? 0;
+    const padded = (key, box) => ({ ...box, y: box.y - lift(key), h: box.h + lift(key) + (markOf.get(key)?.down ?? 0) });
+    let occupied;
+    const setPlan = () => {
+      occupied = occupiedBoxes(elements, mine).map(box => { const doc = aside.find(item => item.doc_id === box.id); return doc ? padded(doc.data.key, box) : box; });
+      Object.assign(at, { x: sheetDoc?.data.x ?? 0, y: sheetDoc?.data.y ?? 0 });
+      try {
+        if (auto) {
+          const n = cells().length;
+          const options = n ? Array.from({ length: Math.min(MAX_SHEET_ZONES, n) }, (_, i) => i + 1).filter(k => k > 1 || n === 1) : [0];
+          const score = k => { const { w, h } = arrange(build(k ? split(k) : [], false), at.x, at.y); return Math.abs(Math.log(w / h / 1.6)); };
+          // 用户锁定的块钉住了位置，重新切列会把别的块切到它身上：有锁定就保持原来的列
+          const keep = before && list.some(item => item.locked && !isHead(item)) && cells().every(item => zones.some(zone => zone.key === item.zone));
+          const chosen = keep ? null : options.map(k => [score(k), k]).sort((a, b) => a[0] - b[0] || a[1] - b[1])[0][1];
+          plan = arrange(build(keep ? zones : chosen ? split(chosen) : [], false), at.x, at.y);
+        } else plan = arrange(build(zones, true), at.x, at.y);
+      } catch (error) {
+        if (!error.failed) throw error;
+        const { item, problem: failed } = error.failed;
+        return bad(`${changed.get(item.key)?.at ?? `「${item.key}」`}.${failed.field}`, failed.expected);
+      }
 
+      // ---- 放哪：已有的大图不动；第一次放先看原来那列、进度区右边有没有空，没有就放在所有内容右边
+      if (!sheetDoc) {
+        const zone = hasProgress ? elements.find(doc => doc.doc_id === progressMeta.targets.containerId)?.data : null;
+        const spots = [
+          ...(column ? [{ x: column.x - SHEET.pad, y: column.y - SHEET.pad }] : []),
+          ...(orphan ? [{ x: Math.min(...list.filter(item => item.doc).map(item => item.x)) - SHEET.pad, y: Math.min(...list.filter(item => item.doc).map(item => item.y)) - SHEET.pad }] : []),
+          ...(isBox(zone) ? [{ x: zone.x + zone.w + DRAW_MARGIN, y: zone.y - SECTION_BAND }] : []),
+        ];
+        const spot = occupied.length ? spots.find(({ x, y }) => occupied.every(box => !touches({ x, y, w: plan.w, h: plan.h }, box, 0)))
+          ?? { x: Math.max(...occupied.map(box => box.x + box.w)) + DRAW_MARGIN, y: Math.min(...occupied.map(box => box.y)) } : spots[0] ?? at;
+        plan = arrange(plan.content, Math.round(spot.x), Math.round(spot.y));
+        Object.assign(at, { x: Math.round(spot.x), y: Math.round(spot.y) });
+      }
+
+      return null;
+    };
     // 锁定的块不动，整张图却要重排：会错位或压住就整次不做，说清是哪块。不能一边答应不动它、一边把别的压上去
-    const frozen = plan.items.filter(item => item.locked);
-    if (frozen.length) {
+    const stuckItems = () => {
+      const frozen = plan.items.filter(item => item.locked);
+      if (!frozen.length) return [];
       const free = plan.items.map(item => ({ ...item, locked: false }));
       layoutSheet(plan.content, at.x, at.y, free);
       const whole = item => ({ x: item.x, y: item.y - item.up, w: item.w, h: item.up + item.h + item.down });
-      const stuck = frozen.filter(item => {
+      return frozen.filter(item => {
         const own = free.find(other => other.key === item.key);
         const inZone = !isHead(item) && !item.wide;
         return item.x !== own.x || (inZone ? item.y - item.up < at.y + plan.grid[0] + (sheetTitled(plan.content) ? SHEET.head : 0) || item.y + item.h + item.down > at.y + plan.grid[0] + plan.grid[1] : item.y !== own.y)
           || plan.items.some(other => other !== item && touches(whole(item), whole(other), 0));
       });
-      if (stuck.length) {
-        return { ...argFailure('ELEMENT_LOCKED', args.sheet ? 'sheet' : 'modules', `用户锁定了「${stuck.map(item => item.key).join('、')}」，这样改要挪动它；先请用户解锁，或换一种不动它的改法`),
-          lockedIds: stuck.map(item => item.ref.doc.doc_id) };
-      }
+    };
+    // 灰条和「来自」只是装饰：碰到用户锁定的东西就换一种画法，不能挡住要写的内容
+    const lockedKeys = list.filter(item => item.locked).map(item => item.key);
+    const tries = still ? ['still'] : lockedKeys.length || paperLocked ? [[], 'stored', lockedKeys, [...spots.keys()], ...(calm ? ['still'] : [])] : [[]];
+    const differ = (data, now, fields) => fields.some(field => canonicalStringify(data[field] ?? null) !== canonicalStringify(now[field] ?? null));
+    let stuck = [];
+    for (const [i, how] of tries.entries()) {
+      if (i) decorate(how);
+      const failed = setPlan();
+      if (failed) return failed;
+      stuck = stuckItems();
+      if (!stuck.length && !(paperLocked && differ(sheetDoc.data, plan, ['w', 'h', 'content', 'grid'])) && !plan.items.some(item => item.locked && differ(item.ref.doc.data, item, ['w', 'h']))) break;
+    }
+    if (stuck.length) {
+      return { ...argFailure('ELEMENT_LOCKED', args.sheet ? 'sheet' : 'modules', `用户锁定了「${stuck.map(item => item.key).join('、')}」，这样改要挪动它；先请用户解锁，或换一种不动它的改法`),
+        lockedIds: stuck.map(item => item.ref.doc.doc_id) };
     }
 
     // ---- 写
@@ -8492,7 +8580,7 @@ function createBoardBackend(host, options = {}) {
         writes.push({ op: update, collection: 'elements', doc_id: paperId, if_version: sheetDoc.version, data });
       }
     }
-    const placed = [...plan.items, ...wanted.filter(item => asideKeys.has(item.key)).map(item => ({ ref: { doc: byKey.get(item.key) }, key: item.key, kind: item.kind, aside: true,
+    const placed = [...plan.items, ...wanted.filter(item => asideKeys.has(item.key) && !item.move).map(item => ({ ref: { doc: byKey.get(item.key) }, key: item.key, kind: item.kind, aside: true,
       w: SHEET.col, h: moduleHeight(item.kind, item.content), content: item.content }))];
     for (const item of placed) {
       const { doc } = item.ref;
@@ -8531,10 +8619,13 @@ function createBoardBackend(host, options = {}) {
     // 用户拖到图外的模块被变大的图盖到：让到旁边，不压着
     const outside = aside.filter(doc => asideKeys.has(doc.data.key) && doc.data.locked !== true);
     for (const doc of outside) {
-      const spot = pushAside(area, { x: doc.data.x, y: doc.data.y, w: doc.data.w, h: changed.get(doc.data.key)?.content ? moduleHeight(changed.get(doc.data.key).kind, changed.get(doc.data.key).content) : doc.data.h },
-        occupied.filter(box => box.id !== doc.doc_id));
-      if (!spot) continue;
-      Object.assign(occupied.find(box => box.id === doc.doc_id), spot);
+      const now = changed.get(doc.data.key);
+      const box = padded(doc.data.key, { x: doc.data.x, y: doc.data.y, w: doc.data.w, h: now?.content ? moduleHeight(now.kind, now.content) : doc.data.h });
+      Object.assign(occupied.find(item => item.id === doc.doc_id), box);
+      const aim = pushAside(area, box, occupied.filter(item => item.id !== doc.doc_id));
+      if (!aim) continue;
+      Object.assign(occupied.find(item => item.id === doc.doc_id), aim);
+      const spot = { x: aim.x, y: aim.y + lift(doc.data.key) };
       const write = writes.find(item => item.doc_id === doc.doc_id);
       if (write) Object.assign(write.data, spot);
       else writes.push({ op: update, collection: 'elements', doc_id: doc.doc_id, if_version: doc.version, data: spot });
@@ -8569,6 +8660,7 @@ function createBoardBackend(host, options = {}) {
     if (asked.away?.length) warnings.push(`清单满 ${MAX_NEEDS} 条了，最早结掉的第 ${asked.away.join('、')} 条收了起来（板的改动记录里还有），编号不变`);
     const adrift = drawn.loose.filter(idea => (args.thread ?? []).some(entry => entry.key === idea.key));
     if (adrift.length && spots.size) warnings.push(`放弃的「${adrift.map(idea => idea.name).join('、')}」没有地方贴，用户在图上看不到；给它写 covers，指到它说的那块（没被选中的方案指到选中的那块）`);
+    if (way === 'still' && sourced) warnings.push('来处这次没记上：用户锁定了整张图或最下面那行想法。内容已经写了；请用户解锁后只补 { key, from }');
     for (const key of trail.doubtful) warnings.push(`「${key}」写了 same: true，可旧内容几乎全换了；要是换了想法，补一条 thread 记下旧的和原因`);
     const edge = boxes.length ? boxes.reduce((sum, box) => ({ x: Math.min(sum.x, box.x), y: Math.min(sum.y, box.y),
       r: Math.max(sum.r, box.x + box.w), b: Math.max(sum.b, box.y + box.h) }), { x: Infinity, y: Infinity, r: -Infinity, b: -Infinity }) : null;
@@ -8577,7 +8669,7 @@ function createBoardBackend(host, options = {}) {
     const sorted = plan.items.map((item, i) => ({ item, i })).sort((a, b) => rank(a.item) - rank(b.item) || a.item.y - b.item.y || a.i - b.i).map(({ item }) => item);
     const report = { order: sorted.filter(item => item.kind !== 'thread').map(item => item.key), moved, sheet: { id: paperId, w: plan.w, h: plan.h,
       zones: plan.content.zones.map(zone => ({ key: zone.key, ...(zone.title ? { title: zone.title } : {}), modules: inZone(zone.key).map(item => item.key) })) },
-    ...(box ? { box } : {}), ...(warnings.length ? { warnings } : {}), ...(trail.view ? { thread: trail.view } : {}), ...(splitsOn.length ? { splits: splitsOn.map(({ to, key, text, idea }) => ({ to, from: key, ...(text ? { text } : {}), ...(idea ? { idea } : {}) })) } : {}), ...(asked.left?.length ? { needsLeft: asked.left } : {}) };
+    ...(box ? { box } : {}), ...(warnings.length ? { warnings } : {}), ...(trail.view ? { thread: trail.view } : {}), ...(splitsOn.length && way !== 'still' ? { splits: splitsOn.map(({ to, key, text, idea }) => ({ to, from: key, ...(text ? { text } : {}), ...(idea ? { idea } : {}) })) } : {}), ...(asked.left?.length ? { needsLeft: asked.left } : {}) };
     if (args.dryRun) return { ok: true, dryRun: true, ...report, planned: sorted.map(({ key, x, y, w, h }) => ({ key, x, y, w, h })) };
     if (!writes.length) return { ok: true, seq, ids, unchanged: true, ...report };
     const claim = box ? await allocProgressClaim(board, callId, seq) : null;
@@ -8641,7 +8733,7 @@ function createBoardBackend(host, options = {}) {
     const { key, name, state, why, at, endAt } = node.idea;
     return { ok: true, idea: { key, name, state, at, ...(why ? { why } : {}), ...(endAt ? { endAt } : {}) }, path,
       inside: node.live ? [] : inside.map(({ idea }) => ({ key: idea.key, name: idea.name, ...(idea.why ? { why: idea.why } : {}) })),
-      refs, live: (node.idea.covers ?? []).filter(item => modules.some(data => data.key === item)) };
+      refs, live: (node.idea.state === 'dropped' ? [] : node.idea.covers ?? []).filter(item => modules.some(data => data.key === item)) };
   }
 
   // 插件自己那两条（清单、思路线）现在该接着的内容。用户在页面上删掉的只是藏起来，接着删之前的；写的那次被撤回了，接着那次之前的
@@ -8734,14 +8826,19 @@ function createBoardBackend(host, options = {}) {
     return { left, away, behind, ...((entries.length || summary !== undefined) && (!same || needsLate(before, own.sum)) ? { source: { items: next, ...(sum ? { sum } : {}) } } : {}) };
   }
 
-  // 新模块从哪拆出来。每次都重新核对：来源那块改了、删了，就找到收着那句话的旧想法。返回 { splits, olds, keep }
-  async function splitUpdate(board, ideas, { byKey, wanted, removed, bad }) {
-    const stored = byKey.get(THREAD_KEY)?.data.content?.splits ?? [];
+  // 新模块从哪拆出来。每次都重新核对：来源那块改了、删了，就找到收着那句话的旧想法。返回 { splits, olds, keep, apart }
+  async function splitUpdate(board, ideas, { byKey, wanted, removed, touched, bad }) {
+    const gave = wanted.some(item => has(item, 'from'));
+    // 用户把最下面那行删了、这次也没提想法：那行接着藏着，灰卡也不动
+    if (!byKey.has(THREAD_KEY) && !touched && !gave) return { splits: [], olds: new Map(), keep: [], apart: [] };
+    const own = byKey.get(THREAD_KEY)?.data.content ?? await ownContent(board, THREAD_KEY, 'thread');
+    const stored = own?.splits ?? [];
     const given = new Map(wanted.filter(item => has(item, 'from')).map(item => [item.key, item]));
     const list = [...stored.filter(item => !given.has(item.to) && !removed.has(item.to)).map(item => ({ ...item })),
       ...[...given.values()].filter(item => item.from).map(item => ({ at: `${item.at}.from`, to: item.key, key: item.from.key, ...(item.from.text === undefined ? {} : { text: item.from.text.trim() }) }))];
-    if (!list.length) return { splits: [], olds: new Map(), keep: await emptyOld([]) };
-    const said = (content, text) => moduleWords(content).some(words => words.includes(splitPlain(text).replace(/\d+/g, '0')));
+    const apart = [...new Set([...(own?.apart ?? []).filter(key => !given.has(key)), ...[...given.values()].filter(item => !item.from).map(item => item.key)])];
+    if (!list.length) return { splits: [], olds: new Map(), keep: await emptyOld([]), apart };
+    const said = (content, text) => quoteLines(content).some(line => quotes(line, text));
     const cache = new Map();
     const oldOf = async (idea, key) => {
       const ref = (idea.refs ?? []).find(item => item.key === key);
@@ -8778,7 +8875,7 @@ function createBoardBackend(host, options = {}) {
           : bad(`${at}.text`, `在「${item.key}」现在和放弃过的内容里都没找到这句；照原文抄一小段，或不写 text`) };
       } else splits.push({ to: item.to, key: item.key, title: item.title, ...(item.text ? { text: item.text } : {}), ...(item.idea ? { idea: item.idea } : {}) });
     }
-    return { splits, olds, keep: await emptyOld(splits) };
+    return { splits, olds, keep: await emptyOld(splits), apart };
     // 要删的模块里有没有拆出去的；已经是灰卡、又没有拆出去的了，就真删
     async function emptyOld(all) {
       const from = new Set(all.filter(item => item.idea).map(item => item.key));
@@ -8795,7 +8892,7 @@ function createBoardBackend(host, options = {}) {
   async function threadUpdate(board, entries, { byKey, wanted, removed, tidied, bad }) {
     const doc = byKey.get(THREAD_KEY);
     let before = doc?.data.content?.ideas ?? null;
-    if (!before && entries.length) before = (await ownContent(board, THREAD_KEY, 'thread'))?.ideas ?? null; // 用户删掉过：接着原来那条记
+    if (!before && (entries.length || wanted.some(item => has(item, 'from')))) before = (await ownContent(board, THREAD_KEY, 'thread'))?.ideas ?? null; // 用户删掉过：接着原来那条记
     // 这次被换掉大半的、被删掉的
     const swapped = new Map();
     const doubtful = [];
@@ -8814,6 +8911,8 @@ function createBoardBackend(host, options = {}) {
     const now = Date.now();
     const ideas = new Map((before ?? []).map(idea => [idea.key, { ...idea }]));
     const touched = new Set();
+    const guests = new Set((before ?? []).filter(idea => idea.state === 'dropped' && idea.covers).map(idea => idea.key));
+    const rewritten = new Set(wanted.filter(item => !item.move && byKey.has(item.key) && moduleLoss(byKey.get(item.key).data.content, item.content ?? item.source) > 0).map(item => item.key));
     for (const [i, entry] of entries.entries()) {
       const at = `thread[${i}]`;
       if (!isObject(entry)) return { fail: bad(at, '要是对象：{ key, name, after?, state?, why?, covers? }') };
@@ -8826,6 +8925,9 @@ function createBoardBackend(host, options = {}) {
       const stray = (entry.covers ?? []).find(key => OWN_KEYS.includes(key) || !(byKey.has(key) || wanted.some(item => item.key === key)));
       if (stray !== undefined) return { fail: bad(`${at}.covers`, `没有叫「${stray}」的模块`) };
       const old = ideas.get(entry.key);
+      // 没被选中的方案：这块讲的从来不是它，只记贴在哪，不把别人的内容当成它的旧内容
+      const guest = (entry.state ?? old?.state) === 'dropped' && (!old || old.state === 'dropped');
+      if (guest) guests.add(entry.key); else if (old?.state === 'dropped') delete old.covers;
       if (!old && entry.after !== undefined && !ideas.has(entry.after)) {
         return { fail: bad(`${at}.after`, `没有叫「${String(entry.after).slice(0, 40)}」的想法（这次新加的要写在前面）${ideas.size ? `；有：${[...ideas.keys()].slice(-20).join('、')}` : ''}`) };
       }
@@ -8858,7 +8960,7 @@ function createBoardBackend(host, options = {}) {
     };
     for (const idea of ideas.values()) {
       const given = touched.has(idea.key) ? entries.find(entry => entry.key === idea.key) : null;
-      const leaving = (idea.covers ?? []).filter(key => idea.state === 'dropped' || removed.has(key) || (swapped.has(key) && !given?.covers?.includes(key)));
+      const leaving = (idea.covers ?? []).filter(key => idea.state === 'dropped' ? !guests.has(idea.key) || removed.has(key) || (touched.has(idea.key) && rewritten.has(key)) : removed.has(key) || (swapped.has(key) && !given?.covers?.includes(key)));
       if (!leaving.length) continue;
       const refs = (idea.refs ?? []).filter(ref => !leaving.includes(ref.key));
       for (const key of leaving) { const ref = await refOf(key); if (ref) refs.push(ref); }
@@ -8891,7 +8993,7 @@ function createBoardBackend(host, options = {}) {
     const { on, ask, dropped } = threadBrief(next);
     const view = { on: on.map(idea => ({ key: idea.key, name: idea.name })), ask: ask.map(idea => ({ key: idea.key, name: idea.name })), dropped: dropped.length };
     const differs = canonicalStringify(before ?? null) !== canonicalStringify(next);
-    return { doubtful, view, all: next, ...(differs && (doc || entries.length) ? { ideas: next } : {}) };
+    return { doubtful, view, all: next, ...((differs && doc) || (!doc && entries.length) ? { ideas: next } : {}) };
   }
 
   // N51 + N52：Mermaid 或一组块 → 排好、找空位、一次写上板（docs/14-M4-spec.md 第 4 节）

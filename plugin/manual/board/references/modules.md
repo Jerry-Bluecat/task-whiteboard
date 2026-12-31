@@ -78,11 +78,12 @@ board_draw { "thread": [ { "key": "night", "state": "dropped", "why": "The schoo
   "remove": [ "pitch" ] }
 ```
 
-- `from.key` is the module it came from. `from.text` is the line it grew out of, **copied exactly** from that module as it is now or from an earlier version you dropped, up to 20 full-width or about 36 Latin characters. Leave `text` out if it came from the whole module. A quote the plugin cannot find is refused; do not make one up.
+- `from.key` is the module it came from. `from.text` is the line it grew out of, **copied exactly** from that module as it is now or from an earlier version you dropped, up to 20 full-width or about 36 Latin characters. Copy it as it reads on the board, one line, numbers unchanged. Leave `text` out if it came from the whole module. A quote the plugin cannot find is refused; do not make one up.
 - Under the old module, the line you used is marked in blue and linked to the new module; the lines you did not use are crossed out.
 - Several modules can come from one. Put sources in a section on the left and what grew out of them in the sections to its right, so the lines are short.
-- If the old module itself should go, `remove` it in the same call. While something split from it is still on the board, it stays as a small grey card so the line has a start.
-- To add the source later, pass only `{ "key": "guard", "from": { … } }`; `"from": {}` removes it. If you leave `from` out and the new idea's `after` still has a module on the board, the plugin links the two by itself.
+- If the old module itself should go, `remove` it in the same call. While something split from it is still on the board, it stays as a small grey card so the line has a start. If the user had dragged it off the sheet, it is simply deleted.
+- To add the source later, pass only `{ "key": "guard", "from": { … } }`; `"from": {}` removes it, and also a line the plugin drew by itself. Only modules inside a section can have `from`; `hero`, `decide` and `wide` ones cannot. If you leave `from` out and the new idea's `after` still has a module on the board, the plugin links the two by itself.
+- If the user locked a block and there is no room for the grey strip or the "From" label, the plugin leaves them out and still writes your content.
 - A module that only gets better is not a split. Update it under the same `key`.
 
 ## Requirements

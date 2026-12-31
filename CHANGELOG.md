@@ -11,11 +11,12 @@
 
 - Dropped ideas now sit under the module they belonged to, crossed out with the reason. This replaces the idea trail along the bottom of the sheet. Ideas that no longer have a module are counted in one line.
 - When an agent drops an idea, it no longer has to repeat which modules showed it.
+- If you locked a block and there is no room for an earlier version or a "From" label next to it, they are left out, and the agent can still write the rest.
 
 ### Known limits
 
 - A board drawn with 0.22.0 keeps its old trail until the agent next draws on it. No idea is lost.
-- Older boards do not record which line a module came from, so links appear only for modules drawn from now on, or when the agent adds the source.
+- Older boards do not record which line a module came from. The first time an agent draws on one, the board links ideas that were recorded as growing out of each other; the exact line appears when the agent adds the source.
 
 ## 0.22.0
 
