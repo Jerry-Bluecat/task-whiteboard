@@ -12498,7 +12498,9 @@ function createBoardBackend(host, options = {}) {
       delete args.notNeeds;
     }
     const unsorted = writing ? (pending ?? []).filter(word => !links.has(word.id)) : [];
-    if (unsorted.length) {
+    // 只归类、不画别的：随时放行，一次归不完就再给下一批
+    const onlyNeeds = tool === 'board_draw' && (has(args, 'needs') || links.size > 0) && !Object.keys(args).some(name => !['needs', 'session_context', 'dryRun'].includes(name));
+    if (unsorted.length && !onlyNeeds) {
       return { ok: false, errorCode: 'WORDS_UNSORTED', where: whereOf(task, kind), ...wordsBrief(unsorted), needs: await needsBrief(context) };
     }
     const onlySorting = links.size && !Object.keys(args).some(name => !['session_context', 'dryRun'].includes(name));
@@ -12506,6 +12508,7 @@ function createBoardBackend(host, options = {}) {
       : await runTool({ tool, args, context, session, callId, where: kind ? whereOf(task, kind) : '任务白板' });
     if (!kind || !isObject(result) || result.ok === false) return result;
     if (links.size && args.dryRun !== true) await sortWords(context, links);
+    if (onlyNeeds && unsorted.length) result = { ...result, wordsPending: unsorted.length, ...wordsBrief(unsorted) };
     if (onlySorting) return result;
     if (pending === null) result = { ...result, wordsUnread: true };
     else if (!writing && pending.length) { // 读板：看过的不重复给；专门读清单时给全文
@@ -13287,7 +13290,8 @@ function toolReply(tool, response) {
     if (structuredContent?.ok !== false) {
       if (WORD_GATE_TOOLS.has(tool)) text += needsNow(structuredContent.needsLeft);
       if (structuredContent?.wordsUnread) text += '这次没能查到用户在对话里说过的话，你自己对照对话，把提过、改过的要求用 needs 记上。';
-      if (structuredContent?.words && !WORD_GATE_TOOLS.has(tool)) text += `\n用户这些话还没归类，写白板前要先归。${SORT_RULE}${wordLines(structuredContent)}`;
+      if (structuredContent?.words && WORD_GATE_TOOLS.has(tool)) text += `还有 ${structuredContent.wordsPending} 句没归类，归完才能写别的：${wordLines(structuredContent)}`;
+      else if (structuredContent?.words) text += `\n用户这些话还没归类，写白板前要先归。${SORT_RULE}${wordLines(structuredContent)}`;
     }
     if (structuredContent?.recall && structuredContent.ok !== false) text = `${recallText(structuredContent.recall)}\n\n${text}`;
     if (structuredContent?.where && structuredContent.ok !== false && WHERE_TOOLS.has(tool) && !structuredContent.dryRun && !structuredContent.unchanged && structuredContent.action !== 'noop') text += `写在「${structuredContent.where}」的白板上，回复用户时说清是这块。`;

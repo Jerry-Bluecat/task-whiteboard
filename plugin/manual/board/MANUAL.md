@@ -88,6 +88,8 @@ board_draw { "sheet": { "zones": [ { "key": "what", "title": "What we fixed" }, 
 
 Afterward, send only the module that changed, with the same `key`. Do not redraw the board or add a second copy beside it. **When an idea changes, do not just overwrite it:** record the old one and why it was dropped in `thread`, in the same call. The user sees the branches along the bottom of the sheet (see "Idea trail" in `references/modules.md`).
 
+**Record every requirement.** In Cindy, `board_open` and `board_read` hand you what the user said in this conversation and you have not sorted yet (`words`). Sort it with `needs` and `notNeeds` in `board_draw`; until then nothing else can be written. When a requirement changes, update its entry. Before you say the work is done, check the list one by one (see "Requirements" in `references/modules.md`).
+
 ## Changing other elements: the full steps
 
 Modules use the route above, not this one. For freely placed blocks changed with `board_write`, follow this order.
@@ -124,6 +126,7 @@ When an argument is wrong, the reply has `field` (such as `writes[2].data.kind`)
 | `TASK_CONTEXT_CHANGED` | The current task has changed | Stop, and ask the user to reopen the board in the right task |
 | `INVALID_WRITE` | Misspelled field, field not allowed on this element, bad value or unknown type. Nothing was written | Use the fields and values in `references/elements.md`. A rectangle is `type: "shape"` with `kind: "rect"`, not `type: "rect"`. To change an element's type, rewrite it with `set`, not `update` |
 | `IDEA_CHANGE_UNDECLARED` | Most of a module's old text would go away, or a module would be removed, and you did not say why. `keys` lists the modules. Nothing was written | If the idea changed, add a `thread` entry that `covers` them; if it is the same idea updated, pass `same: true`. See "Idea trail" in `references/modules.md` |
+| `WORDS_UNSORTED` | The user said things in this conversation that you have not sorted yet. The reply has them in `words` (`wordsMore` counts the rest) and the current list in `needs`. Nothing was written | Sort them with `needs` and `notNeeds` in `board_draw`, alone or together with your drawing, then write. See "Requirements" in `references/modules.md` |
 | `CONTEXT_COMPACTED` | This conversation was compacted since you last used the board. The reply has the rules, the ideas still pursued, and the ones dropped lately. Nothing was written | Compare it with what you were about to write, reread the board if unsure, then send the write again |
 | `PROJECT_BOARD_REQUIRED` | Progress and takeover exist only on the project board, and you are on a conversation board | Switch with `board_open({ "board": "project" })`, read it again, then write |
 | `BOARD_SWITCHED` | The user switched boards on the page and you have not read the new one. Nothing was written | Look first with `board_open` or `board_read`, then decide which board to write to. To use the old one, switch back with `board_open` |

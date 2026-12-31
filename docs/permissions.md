@@ -22,7 +22,9 @@ It cannot allow itself. You do that on the board page or in Terminal.
 
 ## What the plugin is told about your conversations
 
-Cindy tells the plugin when an agent's conversation is compacted, retried or stopped. The plugin uses only the compaction notice, and only for conversations that have used the board. It does not receive the conversation or its summary.
+Cindy tells the plugin when an agent's conversation is compacted, retried or stopped. The plugin uses only the compaction notice, and only for conversations that have used the board. This notice does not contain the conversation or its summary.
+
+The requirements list needs your messages. Cindy offers this as one permission, **task history**, which covers all your tasks. The plugin uses it to read one thing: your messages in the conversation that is using the board, at the moment its agent uses the board. It does not list, search or read other tasks. If you do not want this, stay on version 0.21.0.
 
 ## Withdraw access
 

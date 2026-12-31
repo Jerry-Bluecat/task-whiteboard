@@ -5,6 +5,8 @@
 ### Added
 
 - Idea trail: a branching line along the bottom of the sheet shows which ideas are still being pursued, which were dropped and why, and what waits for you. Click any of them to see what it said at the time.
+- Requirements: a list along the bottom of the sheet shows what you asked for and what is still open. When a requirement changes, the earlier wording stays. Click one to see your own words behind it.
+- In Cindy, the agent must sort what you said in the conversation before it can write to the board, so a request does not get lost in a long conversation.
 - Page through earlier versions of any module, including on boards drawn before this version.
 - After Cindy compacts a long conversation, the agent gets the board rules, the current ideas and the dropped ones back before it can write.
 
@@ -12,11 +14,14 @@
 
 - When an agent replaces most of a module or removes one, it must record the dropped idea and the reason, or state that it is the same idea updated. Otherwise nothing is written.
 - Agents delete modules with `board_draw` `remove` only.
-- The plugin asks to be told when a conversation is compacted, retried or stopped. It receives the event, not the conversation or its summary.
+- Two new permissions. Cindy tells the plugin when a conversation is compacted, retried or stopped. The plugin can also read task history, which Cindy offers only as one permission for all tasks; it reads your messages in the conversation that is using the board and nothing else.
 
 ### Known limits
 
 - Codex and Antigravity do not tell the plugin when they compact a conversation, so the reminder works only in Cindy. The rule about dropped ideas applies everywhere.
+- Codex and Antigravity do not share the conversation either, so there the agent has to record requirements by itself.
+- In a conversation that already existed, the list starts from your latest 40 messages.
+- The agent decides what counts as a requirement and can sort something wrongly. Your own words are kept, so you can check.
 - Boards drawn earlier have no trail until the agent records an idea. Reasons that were never written down cannot be recovered.
 
 ## 0.21.0

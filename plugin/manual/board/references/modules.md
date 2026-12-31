@@ -68,6 +68,34 @@ Small edits, new numbers and added items need nothing.
 - A question may have several ideas at once. At most 4 open questions and 8 ideas being pursued. When a question is settled, set it to `done`.
 - Up to 12 entries per call; `thread` can be sent alone. Do not draw your own history of ideas in a table or timeline.
 
+## Requirements
+
+A long conversation holds many requirements, and some change later. The list above the idea trail shows what is still open; the user can open each entry to see earlier wording and their own words. You record entries in `needs`; the plugin numbers them, keeps earlier wording and never drops one.
+
+```json
+board_draw { "needs": [
+    { "key": "cups", "text": "Make 120 cups a day, 140 on Fridays", "from": [ "m5", "m8" ] },
+    { "key": "team", "text": "Sell group orders to offices", "from": [ "m6" ], "state": "dropped", "why": "User: minimum order too large" },
+    { "key": "sites", "state": "done", "why": "Both schools signed; stall opens Jan 6" } ],
+  "notNeeds": [ "m3" ] }
+```
+
+| Field | How to use it |
+|---|---|
+| `key` | Stable name; send it again to update that entry |
+| `text` | One sentence someone can check when the work is done, up to 60 full-width or about 108 Latin characters. Keep the user's numbers, names and limits |
+| `state` | `open` (default), `done`, or `dropped` |
+| `why` | One line, up to 40 full-width or about 72 Latin characters. Required for `done`: what shows it, not "finished". Required for `dropped`: the user's reason |
+| `from` | IDs of what the user said, such as `["m12"]`. When `text` changes, pass `from`, or `why` if nobody asked for the change |
+
+- **Sort everything in `words`.** One message with three requirements becomes three entries with the same `from`. Questions, "how is it going" and one-off requests you have already finished go in `notNeeds`. If unsure, treat it as a requirement.
+- **A change is not a new entry.** Send the same `key` with the new `text`. If the user asked for something and changed it within the same batch, send two entries with the same `key` in that order, so the earlier wording is kept.
+- Entries marked `"who": "task"` came from another task, not from the user directly. Sort them the same way.
+- Up to 40 entries per call and 200 on a board. `needs` and `notNeeds` can be sent alone, and you can sort a long backlog in several calls. Entries cannot be removed; use `dropped`.
+- **Before you say "done", read the whole list** with `board_read { "op": "needs" }` and check each entry against the actual result. Mark it `done` with what shows it, and tell the user which entries are still open.
+- Codex and Antigravity do not give the plugin the conversation, so nothing is handed to you there. Record requirements yourself, without `from`.
+- The user's own words stay on this computer and are not written to `docs/board.md`. Your `text` is, so leave out anything private.
+
 ## Choosing a module
 
 | You want to show | Use | Not for |

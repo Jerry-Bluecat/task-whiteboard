@@ -135,7 +135,11 @@ test('先后不乱：同一刻的几句、超过一页的、隔几页才补上�
   assert.equal(all, 140);
   const refused = await draw({ modules: [table] });
   assert.equal(refused.wordsMore, 120);
-  assert.equal((await draw({ notNeeds: Array.from({ length: 139 }, (_, i) => `m${i + 1}`) })).ok, true);
+  // 照给的一批一批归，不能卡死
+  const step = await draw({ needs: [{ key: 'a', text: '第一条', from: ['m1'] }], notNeeds: refused.words.slice(1).map(word => word.id) });
+  assert.deepEqual([step.ok, step.wordsPending, step.words[0].id], [true, 120, 'm21']);
+  assert.match(step.text, /还有 120 句没归类[\s\S]*m21/);
+  assert.equal((await draw({ notNeeds: Array.from({ length: 119 }, (_, i) => `m${i + 21}`) })).ok, true);
   assert.deepEqual((await draw({ modules: [table] })).words.map(word => [word.id, word.text]), [['m140', '第230句']]);
 });
 

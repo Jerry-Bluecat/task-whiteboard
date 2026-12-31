@@ -7,6 +7,7 @@ Task Whiteboard keeps boards on your computer. The plugin has no account system,
 | Data | Location |
 |---|---|
 | Boards, comments, change history and imported images | The plugin's library inside Cindy |
+| Your messages in conversations that use the board, kept for the requirements list | The plugin's library inside Cindy; never in the text copy, exports or shared snapshots |
 | Text copy of a project board | `docs/board.md` or `docs/board.whiteboard.md` in that project |
 | Board exports | The project folder, or where you save a PNG |
 | Connector keys and project permissions | `~/.cindy-whiteboard`, in your user folder, readable only by your account |
@@ -27,4 +28,5 @@ Cindy, Codex, Antigravity and your model provider have their own privacy terms.
 - Deleting an image from a board does not delete its stored copy, because undo and other boards may need it.
 - Uninstalling the connector removes neither boards nor permissions.
 - To remove permissions, [withdraw access](docs/permissions.md#withdraw-access).
+- Messages kept for the requirements list stay after you delete the conversation. Uninstalling the plugin and deleting its library in Cindy removes them.
 - To remove a text copy, delete the file. It returns the next time an agent writes to that project board.

@@ -24,6 +24,18 @@ An agent that replaces most of a module, or removes one, has to record the old i
 
 In Cindy, when a long conversation is compacted, the agent gets the board rules, the current ideas and the dropped ones back before it can write again. Codex and Antigravity do not report compaction, so this reminder is not available there.
 
+## Requirements
+
+A long conversation holds many requests, and some change along the way. The list above the idea trail shows the ones still open, numbered so you can say "number 3".
+
+- Click an entry to see its earlier wording and what you said.
+- Finished and dropped ones are folded into one line. Each says what shows it is done, or why it was dropped.
+- Nothing is deleted from the list.
+
+In Cindy, the agent has to sort what you said in the conversation before it can write anything else to the board. It decides what counts as a requirement, so glance over the list now and then. Codex and Antigravity do not share the conversation with the plugin; there the agent records requirements by itself.
+
+Your own words stay on this computer. The agent's one-line version of each requirement is part of the board, so it also appears in the text copy, exports and shared snapshots.
+
 ## Blocks an agent can draw
 
 | Block | Holds |

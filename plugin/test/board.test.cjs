@@ -113,7 +113,7 @@ test('the fake Cindy Library rejects db.query as an unknown operation', async t 
   assert.ok(message);
 });
 
-const BOARD_READ_META_OPS = new Set(['handoff', 'outline', 'list', 'get', 'changes', 'resume', 'operation']);
+const BOARD_READ_META_OPS = new Set(['handoff', 'outline', 'list', 'get', 'changes', 'resume', 'operation', 'needs']);
 const BOARD_WRITE_INTERNAL_OPS = new Set(['set', 'update', 'delete']);
 
 function stripJsComments(code) {
@@ -329,7 +329,8 @@ test('manifest binds page and model tools with only the sample permissions', () 
     assert.equal(Object.hasOwn(manifest, name), false, name);
   }
   // 0.19.0：只为「分享」多要这两项，不要后台、委派、查看任务
-  assert.deepEqual(manifest.agent, { tasks: true, targets: true });
+  // 0.22.0：要求清单要查当前对话里用户说过的话（docs/42-needs.md），只要这一组
+  assert.deepEqual(manifest.agent, { tasks: true, targets: true, hostTools: ['history'] });
   // M3（docs/13-M3-spec.md 第 4 节）：只多要寄存截图这一项宿主能力
   assert.deepEqual(manifest.cindy, { media: ['deposit'] });
   assert.deepEqual(manifest.tools.map(tool => [tool.name, tool.approval]), [
