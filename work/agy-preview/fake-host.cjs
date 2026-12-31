@@ -354,23 +354,32 @@ function createFakeHost() {
     }
   }
 
-  // 假的 Cindy 对话记录（0.22.0 要求清单）：和真的一样新的在前、带游标分页
+  // 假的 Cindy 对话记录（0.22.0 要求清单）：字段、排序、from、游标和每页 64 KB 的预算照真的来
   const chats = new Map();
-  const say = (session, text, extra = {}) => {
+  const say = (session, text, { origin, agentMeta, ...extra } = {}) => {
     const list = chats.get(session) ?? chats.set(session, []).get(session);
-    list.push({ id: `${session}-${list.length + 1}`, sessionId: session, role: 'user', createdAt: new Date().toISOString(), content: { text, images: [], files: [] }, ...extra });
+    list.push({ id: `${session}-${list.length + 1}`, sessionId: session, role: 'user', createdAt: new Date().toISOString(), content: { text, images: [], files: [] },
+      agentMeta: { delivery: 'turn', ...agentMeta, ...(origin ? { origin } : {}) }, ...extra });
   };
   const hostTools = { async call(server, tool, args) {
     if (server !== 'cindy_helper' || tool !== 'get_chat_history') return { isError: true, content: [{ type: 'text', text: '{"ok":false}' }] };
-    const all = [...(chats.get(args.session_ids[0]) ?? [])].reverse();
-    const from = Number(args.cursor ?? 0);
-    const page = all.slice(from, from + args.limit);
-    const next = from + page.length;
-    return { content: [{ type: 'text', text: JSON.stringify({ ok: true, messages: page, hasMore: next < all.length, nextCursor: next < all.length ? String(next) : null }) }] };
+    const order = (chats.get(args.session_ids[0]) ?? []).map((item, i) => ({ item, i, at: Date.parse(item.createdAt) })).sort((a, b) => a.at - b.at || a.i - b.i);
+    if (args.order !== 'asc') order.reverse();
+    const since = args.from ? Date.parse(args.from) : -Infinity;
+    const all = order.filter(({ item, at }) => at >= since && !item.rewindAt);
+    const start = args.cursor ? all.findIndex(({ item }) => item.id === args.cursor) + 1 : 0;
+    const page = [];
+    for (let bytes = 2, i = start; i < all.length && page.length < args.limit; i += 1) {
+      bytes += Buffer.byteLength(JSON.stringify(all[i].item)) + 1;
+      if (page.length && bytes > 64 * 1024) break;
+      page.push(all[i].item);
+    }
+    const hasMore = start + page.length < all.length;
+    return { content: [{ type: 'text', text: JSON.stringify({ ok: true, messages: page, hasMore, nextCursor: hasMore ? page.at(-1).id : null }) }] };
   } };
 
   return {
-    say, host: hostTools,
+    say, chats, host: hostTools,
     library, fs: file, libraryCalls, fsCalls, progress, activeCalls, libraryFiles, savedAs,
     async send(message) {
       if (message.type === 'cindy-request' && message.kind === 'deposit_media') {

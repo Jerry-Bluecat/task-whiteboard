@@ -9363,6 +9363,7 @@ const ZH_EN = {
   "为什么不要了": "Why dropped",
   "改过的旧说法": "Earlier wording",
   "你当时说的原话": "What you said",
+  "还有原话是在别的对话里说的，只在那边看得到": "Some of the original messages were sent in another chat and can only be seen there.",
   "原话没取到": "Original messages could not be loaded.",
   "别的任务发来的": "From another chat",
   "做完与不要了": "Done & dropped",
@@ -17823,11 +17824,11 @@ function pushAside(area, box, others) {
     stage.style.width = `${gw}px`;
     stage.style.height = `${gh}px`;
 
-    const itemByKey = new Map(items.map((it, idx) => [it.key, { ...it, n: idx + 1 }]));
+    const itemByKey = new Map(items.map((it, idx) => [it.key, { ...it, n: it.n ?? idx + 1 }]));
 
     for (const cell of cells) {
       if (!cell || !Number.isFinite(Number(cell.x)) || !Number.isFinite(Number(cell.y))) continue;
-      const info = itemByKey.get(cell.key) || (Number.isInteger(cell.n) ? { ...items[cell.n - 1], n: cell.n } : null);
+      const info = itemByKey.get(cell.key) || null;
       if (!info) continue;
       const btn = document.createElement("button");
       btn.type = "button";
@@ -17938,9 +17939,12 @@ function pushAside(area, box, others) {
     inner.appendChild(card);
     viewport.appendChild(inner);
 
+    // 横着的流程图按原来的宽度画，缩进来才不会切掉右边
+    const naturalW = Math.max(MODULE_W, (Number(ref?.content?.graph?.w) || 0) + 72);
+    if (naturalW > MODULE_W) { inner.style.width = `${naturalW}px`; card.style.width = `${naturalW}px`; }
     const syncScale = () => {
       const availW = viewport.clientWidth || 380;
-      const scale = Math.min(1, availW / MODULE_W);
+      const scale = Math.min(1, availW / naturalW);
       inner.style.transform = `scale(${scale})`;
       const naturalH = card.offsetHeight || card.scrollHeight || 160;
       viewport.style.height = `${Math.max(48, Math.ceil(naturalH * scale))}px`;
@@ -18055,7 +18059,7 @@ function pushAside(area, box, others) {
 
   function renderNeedsPopover(st, makeHeader) {
     const items = Array.isArray(st.items) ? st.items : [];
-    const indexed = items.map((it, idx) => ({ ...it, n: idx + 1 }));
+    const indexed = items.map((it, idx) => ({ ...it, n: it.n ?? idx + 1 }));
     const shownKeys = new Set((st.graph?.cells || []).map((c) => c?.key).filter(Boolean));
 
     if (st.view === "foot") {
@@ -18215,6 +18219,12 @@ function pushAside(area, box, others) {
         wSec.appendChild(card);
       }
       threadPopoverEl.appendChild(wSec);
+    }
+    if (!st.loading && st.data?.wordsElsewhere) {
+      const el = document.createElement("div");
+      el.className = "tp-words-list tp-word-meta";
+      el.textContent = tr("还有原话是在别的对话里说的，只在那边看得到");
+      threadPopoverEl.appendChild(el);
     }
 
     const foot = document.createElement("footer");

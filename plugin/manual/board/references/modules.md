@@ -70,7 +70,7 @@ Small edits, new numbers and added items need nothing.
 
 ## Requirements
 
-A long conversation holds many requirements, and some change later. The list above the idea trail shows what is still open; the user can open each entry to see earlier wording and their own words. You record entries in `needs`; the plugin numbers them, keeps earlier wording and never drops one.
+A long conversation holds many requirements, and some change later. The list above the idea trail shows what is still open; the user can open each entry to see earlier wording and, in the conversation where they said it, their own words. You record entries in `needs`; the plugin numbers them, and keeps earlier wording.
 
 ```json
 board_draw { "needs": [
@@ -91,10 +91,12 @@ board_draw { "needs": [
 - **Sort everything in `words`.** One message with three requirements becomes three entries with the same `from`. Questions, "how is it going" and one-off requests you have already finished go in `notNeeds`. If unsure, treat it as a requirement.
 - **A change is not a new entry.** Send the same `key` with the new `text`. If the user asked for something and changed it within the same batch, send two entries with the same `key` in that order, so the earlier wording is kept.
 - Entries marked `"who": "task"` came from another task, not from the user directly. Sort them the same way.
-- Up to 40 entries per call and 200 on a board. `needs` and `notNeeds` can be sent alone, and you can sort a long backlog in several calls. Entries cannot be removed; use `dropped`.
+- Up to 40 entries per call and 200 on a board. When the list is full, the plugin puts away the entries closed longest ago; numbers do not change. If all 200 are open, close what is finished, or mark duplicates `dropped` with `why` "merged into #6". `needs` and `notNeeds` can be sent alone, and you can sort a long backlog in several calls. Entries cannot be removed; use `dropped`.
 - **Before you say "done", read the whole list** with `board_read { "op": "needs" }` and check each entry against the actual result. Mark it `done` with what shows it, and tell the user which entries are still open.
+- If you revert a write that recorded requirements, those messages come back in `words`. Sort them again.
+- If the user locked the sheet or the list, sorting fails with `ELEMENT_LOCKED`. Your other writes then go through and `wordsStuck` counts what is still unsorted. Ask the user to unlock it, then sort.
 - Codex and Antigravity do not give the plugin the conversation, so nothing is handed to you there. Record requirements yourself, without `from`.
-- The user's own words stay on this computer and are not written to `docs/board.md`. Your `text` is, so leave out anything private.
+- Other tasks and companions that share a project board see your `text`, not the user's own words. Those words stay on this computer and are not written to `docs/board.md`. Your `text` is, so leave out anything private.
 
 ## Choosing a module
 

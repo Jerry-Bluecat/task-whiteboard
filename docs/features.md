@@ -34,7 +34,7 @@ A long conversation holds many requests, and some change along the way. The list
 
 In Cindy, the agent has to sort what you said in the conversation before it can write anything else to the board. It decides what counts as a requirement, so glance over the list now and then. Codex and Antigravity do not share the conversation with the plugin; there the agent records requirements by itself.
 
-Your own words stay on this computer. The agent's one-line version of each requirement is part of the board, so it also appears in the text copy, exports and shared snapshots.
+Your own words stay on this computer, and only the conversation where you said them can show them. The agent's one-line version of each requirement is part of the board, so it also appears in the text copy, exports and shared snapshots.
 
 ## Blocks an agent can draw
 

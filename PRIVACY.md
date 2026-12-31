@@ -7,7 +7,7 @@ Task Whiteboard keeps boards on your computer. The plugin has no account system,
 | Data | Location |
 |---|---|
 | Boards, comments, change history and imported images | The plugin's library inside Cindy |
-| Your messages in conversations that use the board, kept for the requirements list | The plugin's library inside Cindy; never in the text copy, exports or shared snapshots |
+| Your messages in conversations that use the board, kept for the requirements list | The plugin's library inside Cindy. Shown only in the conversation where you sent them; never in the text copy, exports, shared snapshots, Codex or Antigravity |
 | Text copy of a project board | `docs/board.md` or `docs/board.whiteboard.md` in that project |
 | Board exports | The project folder, or where you save a PNG |
 | Connector keys and project permissions | `~/.cindy-whiteboard`, in your user folder, readable only by your account |

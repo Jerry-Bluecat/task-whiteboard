@@ -34,7 +34,7 @@ function setup(t, { board = 'project' } = {}) {
   const open = session => call('board_open', { board }, session);
   const list = async () => (await call('board_read', { op: 'needs' })).items;
   const need = key => call('board_page_history', { action: 'need', key, expectedSession: 'task-a', board });
-  return { host, cindy, state, say, call, draw, open, list, need };
+  return { host, cindy, clock, state, say, call, draw, open, list, need };
 }
 const table = { key: 'plan', kind: 'table', title: '先做这两件', cols: ['事', '谁'], rows: [['选场地', '小李'], ['写邀请', '小王']] };
 
@@ -115,13 +115,17 @@ test('只查当前这个对话；回执和系统消息不用归；别的任务�
   say('[UI_ACTION_TRIGGER] The previous turn errored partway through.');
   say('请按派单把首页改成两栏', 'task-a', { origin: { kind: 'session', senderSessionId: 'lead' } });
   const hourly = '每小时看一次报名人数，到二十人就告诉我，别的不用管，也不用回复';
-  say(hourly);
+  const timer = { origin: { kind: 'scheduler', scheduleId: 's1' } };
+  say(hourly, 'task-a', timer);
   const opened = await open();
   assert.deepEqual(opened.words.map(word => [word.id, word.who]), [['m3', 'task'], ['m4', undefined]]);
   assert.deepEqual([...cindy.asked], ['task-a']);
   assert.equal((await draw({ needs: [{ key: 'home', text: '首页两栏', from: ['m3'] }], notNeeds: ['m4'] })).ok, true);
-  say(hourly);
+  say(hourly, 'task-a', timer);
   assert.equal((await draw({ modules: [table] })).ok, true);
+  // 用户自己再说一遍同样的话，不替他当没说
+  say(hourly);
+  assert.deepEqual((await draw({ modules: [{ ...table, key: 'b' }] })).words.map(word => word.text), [hourly]);
 });
 
 test('先后不乱：同一刻的几句、超过一页的、隔几页才补上的，都按说的顺序编号', async t => {
@@ -130,7 +134,8 @@ test('先后不乱：同一刻的几句、超过一页的、隔几页才补上�
   for (let i = 1; i <= 130; i += 1) host.say('task-a', `第${i}句`, at);
   const first = await open();
   assert.deepEqual([first.words[0].text, first.words.length, first.wordsPending], ['第91句', 20, 40]);
-  for (let i = 131; i <= 230; i += 1) host.say('task-a', `第${i}句`, at);
+  const later = { createdAt: new Date(Date.parse(at.createdAt) + 1000).toISOString() };
+  for (let i = 131; i <= 230; i += 1) host.say('task-a', `第${i}句`, later);
   const all = (await call('board_read', { op: 'list' })).wordsPending;
   assert.equal(all, 140);
   const refused = await draw({ modules: [table] });
@@ -248,4 +253,201 @@ test('长任务：三十条要求、改十条、压缩三次、中途重启，ag
   assert.deepEqual(new Map(items.map(item => [item.key, item.text])), truth);
   assert.equal(items.filter(item => item.was?.length === 1).length, 10);
   assert.equal((await call('board_read', { op: 'needs' })).words, undefined);
+});
+
+// ---- 2026-12-30 独立审查提的五类问题，每条一个回归
+
+test('原话只给说这话的对话看：同项目的别的对话、伙伴、外部软件都拿不到', async t => {
+  const { state, host, say, call, draw, open, need } = setup(t);
+  say('口令是芝麻开门，项目要能导出');
+  await open();
+  await draw({ needs: [{ key: 'out', text: '项目要能导出', from: ['m1'] }] });
+  assert.equal((await need('out')).words.length, 1);
+  for (const session of ['task-b', 'bot-1']) {
+    const seen = await call('board_page_history', { action: 'need', key: 'out', expectedSession: session, board: 'project' }, session);
+    assert.deepEqual([seen.ok, seen.need.text, seen.words, seen.wordsElsewhere], [true, '项目要能导出', [], true]);
+    for (const got of [seen, await call('board_read', { op: 'needs' }, session), await call('board_open', { board: 'project' }, session)]) assert.doesNotMatch(JSON.stringify(got), /芝麻开门/);
+  }
+  const outside = await state.backend.externalOp({ client: 'codex', project: host.workdir, access: 'full', op: 'tool', opId: 'x1', args: { tool: 'board_page_history', board: 'project', page: true, args: { action: 'need', key: 'out' } } });
+  assert.equal(outside.ok, true, JSON.stringify(outside));
+  assert.match(JSON.stringify(outside), /项目要能导出/);
+  assert.doesNotMatch(JSON.stringify(outside), /芝麻开门/);
+});
+
+test('撤回以后怎么归都写得进去：改成不算要求，或换个名字', async t => {
+  for (const again of [{ notNeeds: ['m2'] }, { needs: [{ key: 'venue-map', text: '配地图', from: ['m2'] }] }]) {
+    const { say, call, draw, open } = setup(t);
+    say('用蓝色'); say('配地图');
+    await open();
+    await draw({ needs: [{ key: 'blue', text: '用蓝色', from: ['m1'] }], notNeeds: ['m2'] });
+    const map = await draw({ needs: [{ key: 'map', text: '配地图', from: ['m2'] }] });
+    assert.equal((await call('board_revert', { fromSeq: map.batch, toSeq: map.seq })).ok, true);
+    assert.deepEqual((await draw({ modules: [table] })).words.map(word => word.id), ['m2']);
+    assert.equal((await draw(again)).ok, true);
+    assert.equal((await draw({ modules: [table] })).ok, true);
+  }
+});
+
+test('撤回第一次建的清单和思路线：不会自己冒回来；撤回「改要求」：那句话重新要归', async t => {
+  const { say, call, draw, open, list } = setup(t);
+  const undo = saved => call('board_revert', { fromSeq: saved.batch, toSeq: saved.seq });
+  say('用蓝色');
+  await open();
+  assert.equal((await undo(await draw({ needs: [{ key: 'blue', text: '用蓝色', from: ['m1'] }] }))).ok, true);
+  assert.deepEqual(await list(), []);
+  assert.deepEqual((await draw({ modules: [table] })).words.map(word => word.id), ['m1']);
+  assert.equal((await draw({ needs: [{ key: 'size', text: '限 20 人', from: ['m1'] }] })).ok, true);
+  assert.deepEqual((await list()).map(item => item.key), ['size']);
+  say('改成三十人');
+  assert.equal((await undo(await draw({ needs: [{ key: 'size', text: '限 30 人', from: ['m2'] }] }))).ok, true);
+  assert.equal((await list())[0].text, '限 20 人');
+  assert.deepEqual((await draw({ modules: [table] })).words.map(word => word.id), ['m2']);
+  await draw({ needs: [{ key: 'size', text: '限 30 人', from: ['m2'] }], modules: [table] });
+  assert.equal((await undo(await draw({ thread: [{ key: 'q', name: '主打什么' }, { key: 'a', name: '便宜', after: 'q' }] }))).ok, true);
+  const next = await draw({ thread: [{ key: 'q2', name: '先在哪试' }] });
+  assert.equal(next.ok, true, next.text);
+  const trail = (await call('board_read', { op: 'list', peek: true })).docs.find(doc => doc.data.key === '__thread');
+  assert.deepEqual(trail.data.content.ideas.map(idea => idea.key), ['q2']);
+});
+
+test('删掉清单又记了一条再撤回：回到删之前的', async t => {
+  const { say, call, draw, open, list } = setup(t);
+  say('用蓝色'); say('字要大');
+  await open();
+  await draw({ needs: [{ key: 'blue', text: '用蓝色', from: ['m1'] }], notNeeds: ['m2'] });
+  const strip = (await call('board_read', { op: 'list', peek: true })).docs.find(doc => doc.data.key === '__needs');
+  await call('board_page_commit', { expectedSession: 'task-a', board: 'project', writes: [{ op: 'delete', collection: 'elements', doc_id: strip.doc_id, if_version: strip.version }] });
+  const big = await draw({ needs: [{ key: 'big', text: '字要大', from: ['m2'] }] });
+  assert.equal((await call('board_revert', { fromSeq: big.batch, toSeq: big.seq })).ok, true);
+  assert.deepEqual((await list()).map(item => item.key), ['blue']);
+});
+
+test('真实 Cindy 的几种消息样子：都读得到；认不出的原样留着', async t => {
+  const { say, open } = setup(t);
+  say('', 'task-a', { content: '一句纯文字' });
+  say('', 'task-a', { content: [{ type: 'text', text: '分段的' }, { type: 'image', source: {} }] });
+  say('', 'task-a', { content: JSON.stringify({ orcaSource: 'lead', content: '导航栏固定在顶部' }), origin: { kind: 'orca', leadSessionId: 'x' } });
+  say('', 'task-a', { content: { text: '看这张图', images: [{}], files: [] } });
+  say('', 'task-a', { content: { shape: '没见过的' } });
+  say('接着做', 'task-a', { agentMeta: { autoResume: true } });
+  say('', 'task-a');
+  assert.deepEqual((await open()).words.map(word => [word.who, word.text]), [[undefined, '一句纯文字'], [undefined, '分段的\n（附图 1 张）'], ['task', '导航栏固定在顶部'],
+    [undefined, '看这张图 （附图 1 张）'], [undefined, '{"shape":"没见过的"}']]);
+});
+
+test('一页只装得下一条大消息、隔很久才补、最早那句被撤回：都不留空，也不把更早的翻出来', async t => {
+  const { host, say, call, open } = setup(t);
+  for (let i = 1; i <= 60; i += 1) say(`早先第${i}句`);
+  await open();
+  const chat = host.chats.get('task-a');
+  chat.find(item => item.content.text === '早先第21句').rewindAt = 1;
+  for (let i = 1; i <= 90; i += 1) say(`${i}号大消息${'字'.repeat(18_000)}`);
+  const got = await call('board_read', { op: 'list', peek: true });
+  assert.equal(got.wordsPending, 130);
+  const all = await call('board_read', { op: 'needs' });
+  assert.equal(all.wordsPending, 130);
+});
+
+test('读得慢时两次调用撞在一起：编号不重复，一句不少', async t => {
+  const { host, clock, say, call, open } = setup(t);
+  await open();
+  say('第一句'); say('要加密');
+  const real = host.host.call;
+  let release;
+  const held = new Promise(done => { release = done; });
+  let began;
+  const reading = new Promise(done => { began = done; });
+  host.host.call = async (...args) => { const got = await real(...args); began(); await held; return got; };
+  const first = call('board_read', { op: 'list', peek: true });
+  await reading; // 第一次读到一半，2 秒的缓存已经过期，第二次进来
+  clock.now += 3_000;
+  const second = call('board_read', { op: 'needs' });
+  for (let i = 0; i < 200; i += 1) await new Promise(done => setImmediate(done));
+  release();
+  const [a, b] = await Promise.all([first, second]);
+  say('第三句');
+  const last = await call('board_read', { op: 'needs' });
+  for (const got of [a, b]) assert.equal(got.wordsPending, 2);
+  assert.deepEqual(last.words.map(word => [word.id, word.text]), [['m1', '第一句'], ['m2', '要加密'], ['m3', '第三句']]);
+});
+
+test('四十块的板照样能归、能改；清单和思路线不占名额', async t => {
+  const { say, draw, open } = setup(t);
+  await open();
+  for (let i = 0; i < 40; i += 20) assert.equal((await draw({ modules: Array.from({ length: 20 }, (_, k) => ({ ...table, key: `k${i + k}` })) })).ok, true);
+  for (let i = 1; i <= 3; i += 1) {
+    say(`第${i}条`);
+    assert.equal((await draw({ needs: [{ key: `n${i}`, text: `第 ${i} 条`, from: [`m${i}`] }] })).ok, true);
+  }
+  assert.equal((await draw({ modules: [{ ...table, key: 'k0', same: true, rows: [['选场地', '小赵']] }] })).ok, true);
+  assert.equal((await draw({ modules: [{ ...table, key: 'k40' }] })).errorCode, 'LIMIT_EXCEEDED');
+});
+
+test('用户锁住清单或整张图：说清楚，别的照样能写，解锁后补得上，不会丢', async t => {
+  for (const key of ['__needs', '__sheet']) {
+    const { say, call, draw, open } = setup(t);
+    say('用蓝色');
+    await open();
+    await draw({ modules: [table], needs: [{ key: 'blue', text: '用蓝色', from: ['m1'] }] });
+    const lock = async locked => {
+      const doc = (await call('board_read', { op: 'list', peek: true })).docs.find(item => item.data.key === key);
+      assert.equal((await call('board_page_commit', { expectedSession: 'task-a', board: 'project', writes: [{ op: 'update', collection: 'elements', doc_id: doc.doc_id, if_version: doc.version, data: { locked } }] })).ok, true);
+    };
+    await lock(true);
+    for (let i = 2; i <= 9; i += 1) say(`第${i}件`);
+    const ids = Array.from({ length: 8 }, (_, i) => `m${i + 2}`);
+    const needs = ids.map(id => ({ key: id, text: `${id} 那件事`, from: [id] }));
+    const free = n => ({ writes: [{ op: 'set', collection: 'elements', doc_id: `e${n}`, data: { type: 'text', x: 9000, y: 0, text: '照常写' } }] });
+    assert.equal((await call('board_write', free(900))).errorCode, 'WORDS_UNSORTED');
+    const refused = await draw({ needs });
+    assert.deepEqual([refused.errorCode, refused.wordsStuck], ['ELEMENT_LOCKED', 8], key);
+    const through = await call('board_write', free(900));
+    assert.deepEqual([through.ok, through.wordsStuck], [true, 8], through.text);
+    assert.match(through.text, /8 句话还没归进清单/);
+    say('又有新话');
+    assert.equal((await call('board_write', free(901))).errorCode, 'WORDS_UNSORTED', '有新话要再试一次');
+    await lock(false);
+    assert.equal((await draw({ needs, notNeeds: ['m10'] })).ok, true);
+    const after = await call('board_write', free(901));
+    assert.deepEqual([after.ok, after.wordsStuck], [true, undefined], after.text);
+  }
+});
+
+test('满二百条：早结掉的收起来，编号不变；全没做完才拦，拦了也有路走', async t => {
+  const { say, draw, open, list } = setup(t);
+  await open();
+  const batch = (from, count, extra = {}) => draw({ needs: Array.from({ length: count }, (_, i) => ({ key: `k${from + i}`, text: `第 ${from + i} 件`, ...extra })) });
+  for (let i = 1; i <= 200; i += 40) assert.equal((await batch(i, 40)).ok, true);
+  const full = await batch(201, 1);
+  assert.match(full.expected, /没做完的最多 200 条/);
+  assert.equal((await draw({ needs: [{ key: 'k2', state: 'done', why: '看过了' }, { key: 'k5', state: 'dropped', why: '并到第 6 条' }] })).ok, true);
+  say('再加一件');
+  const more = await draw({ needs: [{ key: 'k201', text: '第 201 件', from: ['m1'] }] });
+  assert.equal(more.ok, true, more.text);
+  assert.match(more.text, /收了起来/);
+  const items = await list();
+  assert.deepEqual([items.length, items.some(item => item.key === 'k2'), items.find(item => item.key === 'k6').n, items.at(-1).n], [200, false, 6, 201]);
+  assert.equal((await draw({ modules: [table] })).ok, true, '收起来的不会让原话重新变成没归类');
+});
+
+test('二百条长要求反复改：装得下，每条至少留一次旧说法', async t => {
+  const { draw, open, list } = setup(t);
+  await open();
+  for (let round = 0; round < 6; round += 1) {
+    for (let i = 0; i < 200; i += 40) {
+      const got = await draw({ needs: Array.from({ length: 40 }, (_, k) => ({ key: `k${i + k}`, text: `${round}${'长'.repeat(58)}`, why: '因'.repeat(40) })) });
+      assert.equal(got.ok, true, `${round}/${i} ${got.text}`);
+    }
+  }
+  assert.ok((await list()).every(item => item.was.length >= 1 && item.was.at(-1).text.startsWith('4')));
+});
+
+test('归不了的时候说得清：试排不算归好；查不到对话时单独传 notNeeds 说明原因', async t => {
+  const { cindy, say, draw, open } = setup(t);
+  say('可以');
+  await open();
+  assert.deepEqual((({ ok, sorted, dryRun }) => [ok, sorted, dryRun])(await draw({ notNeeds: ['m1'], dryRun: true })), [true, 0, true]);
+  assert.equal((await draw({ modules: [table] })).errorCode, 'WORDS_UNSORTED');
+  cindy.broken = true;
+  assert.equal((await draw({ notNeeds: ['m1'] })).field, 'notNeeds');
 });

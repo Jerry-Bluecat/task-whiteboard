@@ -3113,6 +3113,7 @@ const MAX_NEEDS = 200;
 const MAX_NEED_BATCH = 40;
 const MAX_NEED_WAS = 8; // 更早的说法在改动记录里
 const MAX_NEED_CELLS = 24;
+const MAX_NEEDS_BYTES = 150_000; // 一个元素最多 200 KB，还要放排图
 const needText = (source, key, em, required, at) => {
   const out = moduleText(source, key, 160, required, at);
   if (out[key] && moduleTextWidth(out[key], 100) > em * 100) moduleStop(`${at}${key}`, `最多 ${em} 个汉字宽（英文约 ${Math.floor(em * 1.8)} 个字母），写短`);
@@ -3121,7 +3122,8 @@ const needText = (source, key, em, required, at) => {
 function needItems(source) {
   const seen = new Set();
   return moduleList(source, 'items', 1, MAX_NEEDS, (item, at) => {
-    moduleObject(item, at, ['key', 'text', 'state', 'why', 'at', 'endAt', 'was']);
+    moduleObject(item, at, ['n', 'key', 'text', 'state', 'why', 'at', 'endAt', 'was']);
+    if (item.n !== undefined && !(Number.isSafeInteger(item.n) && item.n > 0)) moduleStop(`${at}.n`, '由插件填');
     if (!isModuleKey(item.key) || seen.has(item.key)) moduleStop(`${at}.key`, `必填、不重复，${MODULE_KEY_HINT}`);
     seen.add(item.key);
     if (!NEED_STATES.includes(item.state)) moduleStop(`${at}.state`, `只认 ${NEED_STATES.join('、')}`);
@@ -3132,15 +3134,17 @@ function needItems(source) {
       moduleObject(old, field, ['text', 'at']);
       return { ...needText(old, 'text', 60, true, `${field}.`), at: time(old.at, `${field}.at`) };
     }, `${at}.`);
-    return { key: item.key, ...needText(item, 'text', 60, true, `${at}.`), state: item.state, ...why, at: time(item.at, `${at}.at`),
+    return { ...(item.n === undefined ? {} : { n: item.n }), key: item.key, ...needText(item, 'text', 60, true, `${at}.`), state: item.state, ...why, at: time(item.at, `${at}.at`),
       ...(item.endAt === undefined ? {} : { endAt: time(item.endAt, `${at}.endAt`) }), ...(was ? { was } : {}) };
   });
 }
+// 每条的编号永远不变；早结掉的收起来以后，编号就不等于位置了
+const numbered = items => items.map((item, i) => ({ ...item, n: item.n ?? i + 1 }));
 // 只铺开没做完的，一格一条，从左到右再往下；做完的和不要了的收成一行
 function needsGraph(items, inner) {
   const cols = Math.max(1, Math.min(4, Math.floor((inner + 48) / 848)));
   const w = Math.floor((inner - 48 * (cols - 1)) / cols);
-  const open = items.map((item, i) => ({ item, n: i + 1 })).filter(({ item }) => item.state === 'open');
+  const open = numbered(items).filter(item => item.state === 'open').map(item => ({ item, n: item.n }));
   const cells = [];
   let y = 0;
   const tall = Math.max(480, inner * 0.3); // 再高整张图就竖过来了；放不下的收进底下那行
@@ -3157,7 +3161,7 @@ function needsGraph(items, inner) {
   const foot = done || dropped || more ? { foot: { y, done, dropped } } : {};
   return { w: inner, h: foot.foot ? y + 34 : Math.max(0, y - 28), cells, more, ...foot };
 }
-const needsLeft = items => items.map((item, i) => ({ ...item, n: i + 1 })).filter(item => item.state === 'open');
+const needsLeft = items => numbered(items).filter(item => item.state === 'open');
 const needLine = item => `第 ${item.n} 条「${item.text}」`;
 const needsNow = left => left?.length ? `要求还有 ${left.length} 条没做完：${left.slice(0, 8).map(needLine).join('、')}${left.length > 8 ? ' 等' : ''}。说「做完了」之前逐条对一遍，做完的标 state: "done" 并写凭什么。` : '';
 
@@ -3896,9 +3900,9 @@ function moduleMarkdown({ doc_id, data }, lang = 'zh', { omitInternal = false } 
       break;
     }
     case 'needs':
-      (Array.isArray(c.items) ? c.items : []).forEach((item, i) => {
+      numbered(Array.isArray(c.items) ? c.items : []).forEach(item => {
         const state = (en ? { open: 'Open', done: 'Done', dropped: 'Dropped' } : { open: '没做完', done: '做完', dropped: '不要了' })[item.state];
-        list.push(en ? `- ${i + 1}. [${state}] ${t(item.text)}${item.why ? ` (${t(item.why)})` : ''}` : `- ${i + 1}. [${state}] ${t(item.text)}${item.why ? `（${t(item.why)}）` : ''}`);
+        list.push(en ? `- ${item.n}. [${state}] ${t(item.text)}${item.why ? ` (${t(item.why)})` : ''}` : `- ${item.n}. [${state}] ${t(item.text)}${item.why ? `（${t(item.why)}）` : ''}`);
         for (const old of item.was ?? []) list.push(en ? `  - Was: ${t(old.text)}` : `  - 原来：${t(old.text)}`);
       });
       break;
@@ -4814,6 +4818,9 @@ function createBoardBackend(host, options = {}) {
     recalls.set(session, false);
     await library({ op: 'db.exec', dbPath: CHOICE_DB, sql: 'DELETE FROM task_recall WHERE session = ?', params: [session] }).catch(() => {});
   }
+  // 用过某个 key 的元素（删掉的也算）
+  const OWN_DOCS = `SELECT doc_id FROM board_changes WHERE collection = 'elements' AND data IS NOT NULL
+    AND json_extract(data, '$.type') = 'module' AND json_extract(data, '$.key') = ?`;
   // 0.22.0 用户的原话（docs/42-needs.md）：agent 用白板时，向 Cindy 查这一个对话里用户说过的话，存在本机。
   // 不进白板元素，也就不进 board.md、分享和导出。sorted：归到了哪几条要求（JSON 数组，空的是「不算要求」），没归类是 NULL
   const WORDS_FIRST = 40;
@@ -4822,89 +4829,129 @@ function createBoardBackend(host, options = {}) {
   const WORD_CHARS = 20_000;
   const wordRuns = new Map(); // 会话 -> { at, run }
   const wordsSeen = new Map(); // 会话 -> 读板时已经给 agent 看过的编号，免得每次重复
+  const wordStuck = new Map(); // 会话 -> 图被锁住、归不进去时最大的编号：到它为止的先不拦别的写入
+  const WORDS_SLACK_MS = 600_000; // 补读往回多看一点：排队的消息可能晚到
   let wordsReady = null;
   const openWords = () => (wordsReady ??= (async () => {
     await openChoices();
+    // seq：归好时板上的改动编号，用来看那次后来有没有被撤回
     await library({ op: 'db.exec', dbPath: CHOICE_DB, sql: `CREATE TABLE IF NOT EXISTS words (session TEXT NOT NULL, id TEXT NOT NULL, n INTEGER NOT NULL,
-      at INTEGER NOT NULL, who TEXT NOT NULL, text TEXT NOT NULL, sorted TEXT, board TEXT, PRIMARY KEY (session, id))` });
+      at INTEGER NOT NULL, who TEXT NOT NULL, text TEXT NOT NULL, sorted TEXT, board TEXT, seq INTEGER, PRIMARY KEY (session, id), UNIQUE (session, n))` });
   })().catch(error => { wordsReady = null; throw error; }));
-  const wordText = content => {
-    if (typeof content === 'string') return content;
+  // 同一个对话的读和写排队，编号才不会撞
+  const wordTails = new Map();
+  const inWords = (session, work) => {
+    const run = (wordTails.get(session) ?? Promise.resolve()).then(work);
+    wordTails.set(session, run.catch(() => {}));
+    return run;
+  };
+  // 消息正文有几种样子：文字、{ text, images, files }、分段数组、{ content }（协同任务的是包了一层的 JSON 文字）。认不出的原样留着，不能当没说过
+  const wordText = (content, depth = 0) => {
+    if (typeof content === 'string') {
+      if (depth < 3 && content.startsWith('{"orcaSource"')) { try { return wordText(JSON.parse(content), depth + 1); } catch { /* 就是一句话 */ } }
+      return content;
+    }
+    if (Array.isArray(content)) return content.map(part => isObject(part) && part.type === 'image' ? '（附图 1 张）' : wordText(part, depth + 1)).filter(Boolean).join('\n');
     if (!isObject(content)) return '';
-    const text = typeof content.text === 'string' ? content.text : '';
     const [images, files] = [content.images, content.files].map(list => Array.isArray(list) ? list.length : 0);
+    const known = typeof content.text === 'string' ? content.text : content.content !== undefined && depth < 3 ? wordText(content.content, depth + 1) : null;
+    const text = known ?? (images || files ? '' : JSON.stringify(content));
     return [text, images ? `（附图 ${images} 张）` : '', files ? `（附件 ${files} 个）` : ''].filter(Boolean).join(' ');
   };
-  // 从新到旧翻页，翻到整页都见过、或到了记下的最早一句为止；第一次只取最近的一页
+  // 按说的先后存。自动化定时发的，和上次一字不差就沿用上次怎么归的；用户自己重复说的照样要归
+  async function keepWords(session, items) {
+    if (!items.length) return;
+    const again = new Map((await query({ dbPath: CHOICE_DB }, 'SELECT text, sorted, board, seq FROM words WHERE session = ? AND sorted IS NOT NULL ORDER BY n', [session])).map(row => [row.text, row]));
+    const list = items.map(item => ({ id: item.id, at: Date.parse(item.createdAt), text: wordText(item.content).trim().slice(0, WORD_CHARS), meta: isObject(item.agentMeta) ? item.agentMeta : {}, from: item.agentMeta?.origin ?? item.origin }))
+      .sort((a, b) => a.at - b.at);
+    const statements = list.map(({ id, at, text, meta, from }) => {
+      const who = ['session', 'orca', 'plugin'].includes(from?.kind) || meta.botTaskCoordinationInput ? 'task' : 'user';
+      const machine = !text || text.startsWith('[UI_ACTION_TRIGGER]') || meta.autoResume === true || isObject(from?.dispatchReceipt);
+      const before = from?.kind === 'scheduler' ? again.get(text) : null;
+      return { sql: `INSERT INTO words (session, id, n, at, who, text, sorted, board, seq)
+        SELECT ?, ?, (SELECT COALESCE(MAX(n), 0) + 1 FROM words WHERE session = ?), ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM words WHERE session = ? AND id = ?)`,
+      params: [session, id, session, at, who, text, machine ? '[]' : before?.sorted ?? null, machine ? null : before?.board ?? null, machine ? null : before?.seq ?? null, session, id] };
+    });
+    for (let i = 0; i < statements.length; i += 100) await library({ op: 'db.batch', dbPath: CHOICE_DB, statements: statements.slice(i, i + 100) });
+  }
+  // 第一次取最近 40 条；以后从记下的最后一句起顺着时间往后补，读一页存一页，断在哪都不留空
   async function pullWords(session) {
     if (typeof host.host?.call !== 'function') return false;
     await openWords();
-    const rows = await query({ dbPath: CHOICE_DB }, 'SELECT id, n, text, sorted, board FROM words WHERE session = ?', [session]);
+    const rows = await query({ dbPath: CHOICE_DB }, 'SELECT id, n, at FROM words WHERE session = ?', [session]);
     const known = new Set(rows.map(row => row.id));
-    const first = rows.find(row => row.n === 1)?.id;
-    const fresh = [];
-    let cursor;
-    for (let page = 0; page < 25; page += 1) {
-      const got = await host.host.call('cindy_helper', 'get_chat_history', { session_ids: [session], roles: ['user'], order: 'desc', limit: WORDS_FIRST, ...(cursor ? { cursor } : {}) });
+    const page = async extra => {
+      const got = await host.host.call('cindy_helper', 'get_chat_history', { session_ids: [session], roles: ['user'], limit: WORDS_FIRST, ...extra });
       const body = JSON.parse(got?.content?.find(item => item.type === 'text')?.text ?? 'null');
       if (got?.isError || !Array.isArray(body?.messages)) throw new Error('读不到对话消息');
-      const end = body.messages.findIndex(item => item?.id === first);
-      const unseen = (end < 0 ? body.messages : body.messages.slice(0, end)).filter(item => typeof item?.id === 'string' && !known.has(item.id));
-      for (const item of unseen) { known.add(item.id); fresh.push(item); }
-      if (end >= 0 || !body.hasMore || !body.nextCursor || (rows.length ? !unseen.length : fresh.length >= WORDS_FIRST)) break;
-      cursor = body.nextCursor;
+      const fresh = body.messages.filter(item => typeof item?.id === 'string' && Number.isFinite(Date.parse(item.createdAt)) && !known.has(item.id));
+      for (const item of fresh) known.add(item.id);
+      return { fresh, cursor: body.hasMore ? body.nextCursor : null };
+    };
+    if (!rows.length) {
+      const latest = [];
+      for (let i = 0, cursor; i < WORDS_FIRST && latest.length < WORDS_FIRST; i += 1) {
+        const got = await page({ order: 'desc', ...(cursor ? { cursor } : {}) });
+        latest.push(...got.fresh);
+        cursor = got.cursor;
+        if (!cursor) break;
+      }
+      await keepWords(session, latest.slice(0, WORDS_FIRST).reverse());
+      return true;
     }
-    if (!fresh.length) return true;
-    const same = new Map(rows.filter(row => row.sorted !== null && row.text.length > 20).map(row => [row.text, row]));
-    let n = rows.reduce((max, row) => Math.max(max, row.n), 0);
-    // 查来的是新的在前；时间一样时也要保住先后，不然「先说后改」会反
-    const list = fresh.reverse().map(item => ({ id: item.id, at: Date.parse(item.createdAt) || Date.now(), text: wordText(item.content).trim().slice(0, WORD_CHARS), from: item.origin }))
-      .sort((a, b) => a.at - b.at);
-    const statements = list.map(({ id, at, text, from }) => {
-      const who = isObject(from) && from.kind !== 'shared-member' ? 'task' : 'user';
-      const machine = !text || text.startsWith('[UI_ACTION_TRIGGER]') || isObject(from?.dispatchReceipt);
-      const again = same.get(text);
-      return { sql: 'INSERT OR IGNORE INTO words (session, id, n, at, who, text, sorted, board) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        params: [session, id, n += 1, at, who, text, machine ? '[]' : again?.sorted ?? null, machine ? null : again?.board ?? null] };
-    });
-    for (let i = 0; i < statements.length; i += 100) await library({ op: 'db.batch', dbPath: CHOICE_DB, statements: statements.slice(i, i + 100) });
-    return true;
+    const start = rows.find(row => row.n === 1).at; // 再往前的是第一次就没取的
+    const from = new Date(Math.max(start, rows.reduce((max, row) => Math.max(max, row.at), 0) - WORDS_SLACK_MS)).toISOString();
+    for (let i = 0, cursor; i < 200; i += 1) {
+      const got = await page({ order: 'asc', from, ...(cursor ? { cursor } : {}) });
+      await keepWords(session, got.fresh.filter(item => Date.parse(item.createdAt) > start));
+      cursor = got.cursor;
+      if (!cursor) return true;
+    }
+    return false; // 还没读完：这次照「没查到」说，下次接着补
   }
-  // 还没归类的。归过的那条要求后来被撤回、不在板上了，也算没归类。null：这次没查到
+  // 还没归类的。归好的那次后来被撤回了，也算没归类。null：这次没查到
   async function wordsPending(context) {
     const session = context.session_id;
     const last = wordRuns.get(session);
-    if (!last || Date.now() - last.at > WORDS_CACHE_MS) wordRuns.set(session, { at: Date.now(), run: pullWords(session).catch(() => false) });
+    if (!last || Date.now() - last.at > WORDS_CACHE_MS) wordRuns.set(session, { at: Date.now(), run: inWords(session, () => pullWords(session)).catch(() => false) });
     if (!await wordRuns.get(session).run) return null;
-    const rows = await query({ dbPath: CHOICE_DB }, 'SELECT n, at, who, text, sorted, board FROM words WHERE session = ? ORDER BY n', [session]);
+    const rows = await query({ dbPath: CHOICE_DB }, 'SELECT n, at, who, text, sorted, board, seq FROM words WHERE session = ? ORDER BY n', [session]);
     const key = await keyOf(context);
-    const linked = rows.some(row => row.board === key && row.sorted !== null && row.sorted !== '[]');
-    const here = linked ? await serial(getBoard(key), async () => { await init(getBoard(key)); return new Set((await needsOn(getBoard(key))).map(item => item.key)); }) : new Set();
-    return rows.filter(row => row.sorted === null || (row.board === key && JSON.parse(row.sorted).some(need => !here.has(need))))
+    const landed = row => row.board === key && row.seq !== null && row.sorted !== null && row.sorted !== '[]';
+    const undone = rows.some(landed) ? await serial(getBoard(key), async () => {
+      await init(getBoard(key));
+      return query(getBoard(key), `SELECT seq, revert_of FROM board_changes WHERE revert_of IS NOT NULL AND collection = 'elements' AND doc_id IN (${OWN_DOCS})`, [NEEDS_KEY]);
+    }) : [];
+    return rows.filter(row => row.sorted === null || (landed(row) && undone.some(change => change.revert_of <= row.seq && row.seq < change.seq)))
       .map(({ n, at, who, text }) => ({ id: `m${n}`, at, ...(who === 'task' ? { who } : {}), text }));
   }
   const wordsBrief = (words, max = WORDS_SHOWN) => ({ words: words.slice(0, max).map(word => word.text.length > 400 ? { ...word, text: word.text.slice(0, 400), cut: true } : word),
     ...(words.length > max ? { wordsMore: words.length - max } : {}) });
-  async function sortWords(context, links) {
+  async function sortWords(context, links, { seq = null, again }) { // again：原来那次归类被撤回了的，重新算
     const key = await keyOf(context);
-    const rows = await query({ dbPath: CHOICE_DB }, 'SELECT n, sorted, board FROM words WHERE session = ?', [context.session_id]);
-    const old = new Map(rows.map(row => [`m${row.n}`, row]));
-    // 一句话先后归到几条要求：都留着
-    const statements = [...links].map(([id, needs]) => {
-      const row = old.get(id);
-      const kept = row?.board === key && row.sorted ? JSON.parse(row.sorted) : [];
-      return { sql: 'UPDATE words SET sorted = ?, board = ? WHERE session = ? AND n = ?', params: [JSON.stringify([...new Set([...kept, ...needs])]), key, context.session_id, Number(id.slice(1))] };
+    await inWords(context.session_id, async () => {
+      const rows = await query({ dbPath: CHOICE_DB }, 'SELECT n, sorted, board FROM words WHERE session = ?', [context.session_id]);
+      const old = new Map(rows.map(row => [`m${row.n}`, row]));
+      // 一句话先后归到几条要求：都留着。改成「不算要求」就清掉
+      const statements = [...links].map(([id, needs]) => {
+        const row = old.get(id);
+        const kept = needs.length && !again.has(id) && row?.board === key && row.sorted ? JSON.parse(row.sorted) : [];
+        return { sql: 'UPDATE words SET sorted = ?, board = ?, seq = ? WHERE session = ? AND n = ?', params: [JSON.stringify([...new Set([...kept, ...needs])]), key, seq, context.session_id, Number(id.slice(1))] };
+      });
+      for (let i = 0; i < statements.length; i += 100) await library({ op: 'db.batch', dbPath: CHOICE_DB, statements: statements.slice(i, i + 100) });
     });
-    for (let i = 0; i < statements.length; i += 100) await library({ op: 'db.batch', dbPath: CHOICE_DB, statements: statements.slice(i, i + 100) });
   }
   async function strayWord(context, links) {
     const [{ top }] = await query({ dbPath: CHOICE_DB }, 'SELECT COALESCE(MAX(n), 0) AS top FROM words WHERE session = ?', [context.session_id]);
     return [...links.keys()].find(id => Number(id.slice(1)) > top);
   }
-  async function wordsOf(board, need) {
+  // 一条要求的原话，只给说这话的那个对话看；别的对话、伙伴、外部软件只知道有没有
+  async function wordsOf(board, need, session) {
     await openWords();
-    return query({ dbPath: CHOICE_DB }, `SELECT at, who, text FROM words WHERE board = ? AND sorted IS NOT NULL
-      AND EXISTS (SELECT 1 FROM json_each(words.sorted) WHERE json_each.value = ?) ORDER BY at LIMIT 40`, [board.key, need]);
+    const rows = await query({ dbPath: CHOICE_DB }, `SELECT session, at, who, text FROM words WHERE board = ? AND sorted IS NOT NULL
+      AND EXISTS (SELECT 1 FROM json_each(words.sorted) WHERE json_each.value = ?) ORDER BY session <> ?, at LIMIT 40`, [board.key, need, session]);
+    const words = rows.filter(row => row.session === session).map(({ at, who, text }) => ({ at, who, text }));
+    return { words, ...(rows.length > words.length ? { wordsElsewhere: true } : {}) };
   }
   // 这次调用归了哪些：编号 -> 要求的 key（空数组是不算要求）
   function wordLinks(args) {
@@ -6684,7 +6731,7 @@ function createBoardBackend(host, options = {}) {
     if (args.op === 'needs') {
       const problem = argProblem(args, ['op', 'session_context'], []);
       if (problem) return problemFailure('INVALID_READ', problem);
-      return { ok: true, op: 'needs', items: (await needsOn(board)).map((item, i) => ({ n: i + 1, ...item })) };
+      return { ok: true, op: 'needs', items: numbered(await needsOn(board)) };
     }
     if (args.op === 'changes') return readChanges(board, args, actorId, session);
     if (args.op !== 'list' && args.op !== 'get') {
@@ -8117,7 +8164,7 @@ function createBoardBackend(host, options = {}) {
       const item = keys.length > 1 ? wanted.find(entry => entry.kind === kind) : null;
       if (item) return bad(`${item.at}.kind`, `全板只放一个「${MODULE_LABELS[kind]}」；已经有「${keys.find(key => key !== item.key) ?? keys[0]}」，改它，或先用 remove 删掉`);
     }
-    const total = list.length + aside.length;
+    const total = [...list, ...aside.map(doc => doc.data)].filter(item => !OWN_KINDS.includes(item.kind)).length;
     if (total > MAX_COLUMN_MODULES) return limitFailure('BATCH_TOO_LARGE', total, MAX_COLUMN_MODULES);
     for (const [key, kind, source] of [[NEEDS_KEY, 'needs', asked.items && { items: asked.items }], [THREAD_KEY, 'thread', trail.ideas && { ideas: trail.ideas }]]) {
       if (!source) continue;
@@ -8338,7 +8385,8 @@ function createBoardBackend(host, options = {}) {
       const missed = steps.filter((step, i) => i < reached && !step.mark).map(step => step.name);
       if (missed.length) warnings.push(`「${item.key}」里「${missed.join('、')}」没标状态，会显示成还没到；做完的标 mark: "ok"`);
     }
-    if (total - list.filter(item => OWN_KINDS.includes(item.kind)).length > 16) warnings.push(`图里有 ${total} 个模块，太满了；过时的记进思路线再删掉，或收成一行放进时间线`);
+    if (total > 16) warnings.push(`图里有 ${total} 个模块，太满了；过时的记进思路线再删掉，或收成一行放进时间线`);
+    if (asked.away?.length) warnings.push(`清单满 ${MAX_NEEDS} 条了，最早结掉的第 ${asked.away.join('、')} 条收了起来（板的改动记录里还有），编号不变`);
     for (const key of trail.doubtful) warnings.push(`「${key}」写了 same: true，可旧内容几乎全换了；要是换了想法，补一条 thread 记下旧的和原因`);
     const edge = boxes.length ? boxes.reduce((sum, box) => ({ x: Math.min(sum.x, box.x), y: Math.min(sum.y, box.y),
       r: Math.max(sum.r, box.x + box.w), b: Math.max(sum.b, box.y + box.h) }), { x: Infinity, y: Infinity, r: -Infinity, b: -Infinity }) : null;
@@ -8358,7 +8406,7 @@ function createBoardBackend(host, options = {}) {
   }
 
   // 页面翻旧版、看一条想法当时的内容（只读）
-  async function pageHistory(board, args) {
+  async function pageHistory(board, args, session, outside) {
     if (!isModuleKey(args.key)) return argFailure('INVALID_READ', 'key', MODULE_KEY_HINT);
     const shape = data => { const { wide: _w, fit: _f, graph: _g, widths: _s, ...content } = data.content ?? {}; return canonicalStringify([data.kind, content]); };
     if (args.action === 'versions') {
@@ -8384,9 +8432,8 @@ function createBoardBackend(host, options = {}) {
       return { ok: true, seq: row.seq, at: row.committedAt, data: { kind, content } };
     }
     if (args.action === 'need') {
-      const items = await needsOn(board);
-      const n = items.findIndex(item => item.key === args.key) + 1;
-      return n ? { ok: true, need: { n, ...items[n - 1] }, words: await wordsOf(board, args.key) } : failure('NOT_FOUND');
+      const need = numbered(await needsOn(board)).find(item => item.key === args.key);
+      return need ? { ok: true, need, ...(outside ? { words: [] } : await wordsOf(board, args.key, session)) } : failure('NOT_FOUND');
     }
     if (args.action !== 'idea') return argFailure('INVALID_READ', 'action', '只认 versions、version、idea、need');
     const live = await query(board, `SELECT data FROM board_docs WHERE collection = 'elements' AND json_extract(data, '$.type') = 'module'`);
@@ -8414,19 +8461,28 @@ function createBoardBackend(host, options = {}) {
       refs, live: (node.idea.covers ?? []).filter(item => modules.some(data => data.key === item)) };
   }
 
-  // 清单里现有的条目。用户在页面上删掉过那一条也算数：从改动记录里接着来
-  async function needsOn(board) {
-    const [row] = await query(board, `SELECT data FROM board_changes WHERE collection = 'elements' AND data IS NOT NULL
-      AND json_extract(data, '$.type') = 'module' AND json_extract(data, '$.key') = ? ORDER BY seq DESC LIMIT 1`, [NEEDS_KEY]);
-    const last = row ? moduleContent('needs', JSON.parse(row.data).content) : null;
-    return last?.ok ? last.content.items : [];
+  // 插件自己那两条（清单、思路线）现在该接着的内容。用户在页面上删掉的只是藏起来，接着删之前的；写的那次被撤回了，接着那次之前的
+  async function ownContent(board, key, kind) {
+    const [live] = await query(board, `SELECT data FROM board_docs WHERE collection = 'elements'
+      AND json_extract(data, '$.type') = 'module' AND json_extract(data, '$.key') = ? LIMIT 1`, [key]);
+    let data = live?.data;
+    for (let before = Number.MAX_SAFE_INTEGER; !data;) {
+      const [row] = await query(board, `SELECT seq, data, revert_of FROM board_changes WHERE collection = 'elements' AND seq < ? AND doc_id IN (${OWN_DOCS}) ORDER BY seq DESC LIMIT 1`, [before, key]);
+      if (!row) return null;
+      data = row.data;
+      before = row.revert_of ?? row.seq;
+    }
+    const checked = moduleContent(kind, JSON.parse(data).content);
+    return checked.ok ? checked.content : null;
   }
+  const needsOn = async board => (await ownContent(board, NEEDS_KEY, 'needs'))?.items ?? [];
   // 记要求。返回 { items }（有变化才有）、{ left }（还没做完的）
   async function needsUpdate(board, entries, { byKey, bad }) {
     const doc = byKey.get(NEEDS_KEY);
     const before = doc?.data.content?.items ?? (entries.length ? await needsOn(board) : []);
     const now = Date.now();
-    const items = new Map(before.map(item => [item.key, { ...item }]));
+    const items = new Map(numbered(before).map(item => [item.key, item]));
+    let top = Math.max(0, ...[...items.values()].map(item => item.n));
     for (const [i, entry] of entries.entries()) {
       const at = `needs[${i}]`;
       if (!isObject(entry)) return { fail: bad(at, '要是对象：{ key, text, state?, why?, from? }') };
@@ -8436,7 +8492,7 @@ function createBoardBackend(host, options = {}) {
       const old = items.get(entry.key);
       if (!old && entry.text === undefined) return { fail: bad(`${at}.text`, `没有叫「${entry.key}」的要求；新的要写 text${items.size ? `；有：${[...items.keys()].slice(-20).join('、')}` : ''}`) };
       const state = entry.state ?? old?.state ?? 'open';
-      const item = { ...(old ?? { key: entry.key, at: now }), state };
+      const item = { ...(old ?? { n: top += 1, key: entry.key, at: now }), state };
       if (entry.text !== undefined) {
         const text = typeof entry.text === 'string' ? entry.text.trim() : entry.text;
         if (old && text !== old.text) {
@@ -8453,7 +8509,20 @@ function createBoardBackend(host, options = {}) {
     }
     const next = [...items.values()];
     if (!next.length) return {};
-    if (next.length > MAX_NEEDS) return { fail: bad('needs', `最多 ${MAX_NEEDS} 条；相近的并成一条`) };
+    // 满了：最早结掉的收起来（改动记录里还有），没做完的一条不动
+    const away = [];
+    while (next.length > MAX_NEEDS) {
+      const at = next.findIndex(item => item.state !== 'open');
+      if (at < 0) return { fail: bad('needs', `没做完的最多 ${MAX_NEEDS} 条；做完的标 done，几条说的是一件事就留一条，其余标 dropped 并在 why 写「并到第几条」`) };
+      away.push(next.splice(at, 1)[0].n);
+    }
+    // 一个元素装不下时，先省最旧的说法（改动记录里还有），每条至少留一次
+    for (let size = utf8.encode(JSON.stringify(next)).length; size > MAX_NEEDS_BYTES;) {
+      const most = next.reduce((best, item) => (item.was?.length ?? 0) > (best.was?.length ?? 0) ? item : best);
+      if ((most.was?.length ?? 0) < 2) break;
+      size -= utf8.encode(JSON.stringify(most.was[0])).length + 1;
+      most.was = most.was.slice(1);
+    }
     if (entries.length) {
       const checked = moduleContent('needs', { items: next });
       if (!checked.ok) {
@@ -8463,19 +8532,14 @@ function createBoardBackend(host, options = {}) {
       }
     }
     const left = needsLeft(next).map(({ n, key, text }) => ({ n, key, text }));
-    return { left, ...(entries.length && canonicalStringify(before) !== canonicalStringify(next) ? { items: next } : {}) };
+    return { left, away, ...(entries.length && canonicalStringify(before) !== canonicalStringify(next) ? { items: next } : {}) };
   }
 
   // 记想法。返回 { ideas }（有变化才有）、{ view }（给回话用）、{ doubtful }（说没换想法、其实几乎全换了的）
   async function threadUpdate(board, entries, { byKey, wanted, removed, tidied, bad }) {
     const doc = byKey.get(THREAD_KEY);
     let before = doc?.data.content?.ideas ?? null;
-    if (!before && entries.length) { // 用户删掉过：接着原来那条记，不从头来
-      const [row] = await query(board, `SELECT data FROM board_changes WHERE collection = 'elements' AND data IS NOT NULL
-        AND json_extract(data, '$.type') = 'module' AND json_extract(data, '$.key') = ? ORDER BY seq DESC LIMIT 1`, [THREAD_KEY]);
-      const last = row ? moduleContent('thread', JSON.parse(row.data).content) : null;
-      if (last?.ok) before = last.content.ideas;
-    }
+    if (!before && entries.length) before = (await ownContent(board, THREAD_KEY, 'thread'))?.ideas ?? null; // 用户删掉过：接着原来那条记
     // 这次被换掉大半的、被删掉的
     const swapped = new Map();
     const doubtful = [];
@@ -12497,26 +12561,39 @@ function createBoardBackend(host, options = {}) {
         const stray = links.size ? await strayWord(context, links) : undefined;
         if (stray) return argFailure('INVALID_DRAW', args.notNeeds?.includes(stray) ? 'notNeeds' : 'needs', `没有编号 ${stray} 的原话；编号取读板或 WORDS_UNSORTED 给的`);
       }
+      if (has(args, 'notNeeds') && !(talks && pending) && !Object.keys(args).some(name => !['notNeeds', 'session_context', 'dryRun'].includes(name))) {
+        return argFailure('INVALID_DRAW', 'notNeeds', talks ? '这次没能查到对话，没有可归的原话；要求用 needs 记，不写 from' : '这个软件里查不到对话，用不上 notNeeds；要求用 needs 记，不写 from');
+      }
       delete args.notNeeds;
     }
     const unsorted = writing ? (pending ?? []).filter(word => !links.has(word.id)) : [];
     // 只归类、不画别的：随时放行，一次归不完就再给下一批
     const onlyNeeds = tool === 'board_draw' && (has(args, 'needs') || links.size > 0) && !Object.keys(args).some(name => !['needs', 'session_context', 'dryRun'].includes(name));
-    if (unsorted.length && !onlyNeeds) {
+    // 图被用户锁住、归不进去的那几句：别的先放行，回话里一直提醒；有新话再试一次
+    const stuck = unsorted.length > 0 && unsorted.every(word => Number(word.id.slice(1)) <= (wordStuck.get(session) ?? 0));
+    if (unsorted.length && !onlyNeeds && !stuck) {
       return { ok: false, errorCode: 'WORDS_UNSORTED', where: whereOf(task, kind), ...wordsBrief(unsorted), needs: await needsBrief(context) };
     }
     const onlySorting = links.size && !Object.keys(args).some(name => !['session_context', 'dryRun'].includes(name));
-    let result = onlySorting ? { ok: true, sorted: links.size }
+    let result = onlySorting ? { ok: true, sorted: args.dryRun === true ? 0 : links.size, ...(args.dryRun === true ? { dryRun: true } : {}) }
       : await runTool({ tool, args, context, session, callId, where: kind ? whereOf(task, kind) : '任务白板' });
+    if (pending?.length && links.size && ['ELEMENT_LOCKED', 'LIMIT_EXCEEDED'].includes(result?.errorCode)) {
+      wordStuck.set(session, Math.max(...pending.map(word => Number(word.id.slice(1)))));
+      return { ...result, wordsStuck: pending.length };
+    }
     if (!kind || !isObject(result) || result.ok === false) return result;
-    if (links.size && args.dryRun !== true) await sortWords(context, links);
+    if (links.size && args.dryRun !== true) {
+      await sortWords(context, links, { seq: onlySorting ? null : result.seq ?? null, again: new Set(pending.map(word => word.id)) });
+      wordStuck.delete(session);
+    }
+    if (stuck) result = { ...result, wordsStuck: unsorted.length };
     if (onlyNeeds && unsorted.length) result = { ...result, wordsPending: unsorted.length, ...wordsBrief(unsorted) };
     if (onlySorting) return result;
     if (pending === null) result = { ...result, wordsUnread: true };
     else if (!writing && pending.length) { // 读板：看过的不重复给；专门读清单时给全文
       const seen = wordsSeen.get(session) ?? wordsSeen.set(session, new Set()).get(session);
       const fresh = args.op === 'needs' ? pending : pending.filter(word => !seen.has(word.id));
-      pending.slice(0, WORDS_SHOWN).forEach(word => seen.add(word.id));
+      fresh.slice(0, args.op === 'needs' ? 40 : WORDS_SHOWN).forEach(word => seen.add(word.id));
       result = { ...result, wordsPending: pending.length, ...(fresh.length ? args.op === 'needs' ? { words: fresh.slice(0, 40) } : wordsBrief(fresh) : {}) };
     }
     if (writing && tool !== 'board_draw' && !result.files) {
@@ -12663,7 +12740,7 @@ function createBoardBackend(host, options = {}) {
         case 'board_progress':
           return updateProgress(board, args, callId, session);
         case 'board_page_history':
-          return pageHistory(board, args);
+          return pageHistory(board, args, session, appCalls.has(callId));
         case 'board_page_share':
           return shareText(board, args, where);
         case 'board_page_commit':
@@ -13232,6 +13309,7 @@ function resultText(tool, result) {
     case 'board_read_image':
       return `已读取 ${result.items.length} 张原图，可见区域比例见结果。`;
     case 'board_draw':
+      if (result.dryRun && result.sorted === 0) return '只是预览，没有归类。';
       if (result.sorted) return `归好了 ${result.sorted} 句，没有动白板。`;
       if (Array.isArray(result.order)) {
         const tips = result.warnings?.length ? ` 请改：${result.warnings.join('；')}。` : '';
@@ -13291,6 +13369,7 @@ function toolReply(tool, response) {
     text = resultText(tool, structuredContent);
     if (structuredContent?.ok !== false) {
       if (WORD_GATE_TOOLS.has(tool)) text += needsNow(structuredContent.needsLeft);
+      if (structuredContent?.wordsStuck) text += `用户说过的 ${structuredContent.wordsStuck} 句话还没归进清单，因为图被锁定或放不下；告诉用户，解锁或腾出地方后用 needs 补上。`;
       if (structuredContent?.wordsUnread) text += '这次没能查到用户在对话里说过的话，你自己对照对话，把提过、改过的要求用 needs 记上。';
       if (structuredContent?.words && WORD_GATE_TOOLS.has(tool)) text += `还有 ${structuredContent.wordsPending} 句没归类，归完才能写别的：${wordLines(structuredContent)}`;
       else if (structuredContent?.words) text += `\n用户这些话还没归类，写白板前要先归。${SORT_RULE}${wordLines(structuredContent)}`;
