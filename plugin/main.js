@@ -3143,15 +3143,17 @@ function needsGraph(items, inner) {
   const open = items.map((item, i) => ({ item, n: i + 1 })).filter(({ item }) => item.state === 'open');
   const cells = [];
   let y = 0;
-  const shown = open.slice(0, MAX_NEED_CELLS);
-  for (let row = 0; row < shown.length; row += cols) {
-    const line = shown.slice(row, row + cols).map(({ item, n }, i) => ({ n, key: item.key, x: i * (w + 48), y, w,
+  const tall = Math.max(480, inner * 0.3); // 再高整张图就竖过来了；放不下的收进底下那行
+  for (let row = 0; row < Math.min(open.length, MAX_NEED_CELLS); row += cols) {
+    const line = open.slice(row, row + cols).map(({ item, n }, i) => ({ n, key: item.key, x: i * (w + 48), y, w,
       h: 42 * moduleLines(item.text, 32, w - 64) + (item.was ? 38 : 0), ...(item.was ? { was: true } : {}) }));
+    const h = Math.max(...line.map(cell => cell.h));
+    if (row && y + h > tall) break;
     cells.push(...line);
-    y += Math.max(...line.map(cell => cell.h)) + 28;
+    y += h + 28;
   }
   const count = state => items.filter(item => item.state === state).length;
-  const [done, dropped, more] = [count('done'), count('dropped'), open.length - shown.length];
+  const [done, dropped, more] = [count('done'), count('dropped'), open.length - cells.length];
   const foot = done || dropped || more ? { foot: { y, done, dropped } } : {};
   return { w: inner, h: foot.foot ? y + 34 : Math.max(0, y - 28), cells, more, ...foot };
 }

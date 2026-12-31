@@ -199,6 +199,7 @@ test('二百条、各种宽度：不重叠、不出界、编号不变', () => {
       const items = Array.from({ length: count }, (_, i) => ({ key: `k${i}`, text: '要'.repeat(1 + (i * 7) % 60), state: ['open', 'open', 'done'][i % 3], ...(i % 3 === 2 ? { why: '看过' } : {}), at: 1, ...(i % 4 ? {} : { was: [{ text: '旧的', at: 1 }] }) }));
       const graph = M.needsGraph(items, inner);
       const boxes = graph.cells;
+      assert.ok(graph.h <= Math.max(480, inner * 0.3) + 100, `太高 ${inner}/${count}: ${graph.h}`);
       for (const [i, a] of boxes.entries()) {
         assert.equal(a.key, `k${a.n - 1}`);
         assert.ok(a.x >= 0 && a.x + a.w <= inner && a.y + a.h <= graph.h, `${inner}/${count}`);

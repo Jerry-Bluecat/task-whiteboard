@@ -12,10 +12,12 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const WORK_DIR = path.resolve(ROOT, '../../work/thread022');
-const SHOTS_DIR = path.join(WORK_DIR, 'shots');
-const { calls: DEMO_CALLS } = require(path.join(WORK_DIR, 'demo.cjs'));
-const GRAPH_FIXTURE = JSON.parse(fs.readFileSync(path.join(WORK_DIR, 'graph.json'), 'utf8'));
+const FIXTURES_DIR = path.join(__dirname, 'fixtures');
+const SHOTS_DIR = process.env.SHOTS_DIR
+  ? path.resolve(process.env.SHOTS_DIR)
+  : path.join(os.tmpdir(), 'task-whiteboard-thread-shots');
+const { calls: DEMO_CALLS } = require(path.join(FIXTURES_DIR, 'thread-demo.cjs'));
+const GRAPH_FIXTURE = JSON.parse(fs.readFileSync(path.join(FIXTURES_DIR, 'thread-graph.json'), 'utf8'));
 
 const CDP_CALL_TIMEOUT_MS = 12_000;
 const OVERALL_WATCHDOG_MS = 55_000;

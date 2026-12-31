@@ -6775,6 +6775,180 @@ img.wb-file-thumb {
   text-underline-offset: 8px;
 }
 
+/* ==== 0.22.0 Requirements Checklist (Needs Module, shared visual family with Idea Trail) ==== */
+.wb-module.kind-needs.is-wide {
+  padding: 28px 36px 36px 36px;
+  border-radius: 16px;
+  background: var(--mod-zone-plain);
+  box-shadow: inset 0 0 0 1px var(--mod-zone-plain-bd);
+  color: var(--mod-tx);
+}
+.wb-needs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  min-height: 60px;
+  margin-bottom: 28px;
+}
+.wb-needs-head .wb-mod-title {
+  margin: 0;
+  font-size: 48px;
+  line-height: 60px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--mod-tx);
+  white-space: nowrap;
+}
+.wb-needs-summary {
+  font-size: 32px;
+  line-height: 44px;
+  color: var(--mod-t2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wb-needs-stage {
+  position: relative;
+  user-select: none;
+}
+.wb-need-cell {
+  position: absolute;
+  display: block;
+  box-sizing: border-box;
+  padding: 0 0 0 64px;
+  margin: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-family: inherit;
+  color: var(--mod-tx);
+  cursor: pointer;
+  border-radius: 10px;
+}
+.wb-need-num {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 64px;
+  font-size: 32px;
+  line-height: 42px;
+  font-weight: 700;
+  color: var(--mod-brand);
+  font-variant-numeric: tabular-nums;
+}
+.wb-need-text {
+  display: block;
+  font-size: 32px;
+  line-height: 42px;
+  font-weight: 500;
+  color: var(--mod-tx);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.wb-need-was {
+  display: block;
+  margin-top: 4px;
+  font-size: 26px;
+  line-height: 34px;
+  color: var(--mod-t3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wb-need-cell:hover .wb-need-text {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+.wb-need-cell:focus-visible,
+.wb-need-foot:focus-visible {
+  outline: 5px solid var(--wb-accent);
+  outline-offset: 6px;
+}
+.wb-need-foot {
+  position: absolute;
+  left: 0;
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  font-family: inherit;
+  font-size: 26px;
+  line-height: 34px;
+  color: var(--mod-t2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  border-radius: 8px;
+}
+.wb-need-foot:hover {
+  color: var(--mod-tx);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
+.tp-need-num {
+  color: var(--mod-brand);
+  font-variant-numeric: tabular-nums;
+  margin-right: 6px;
+}
+.tp-was-list,
+.tp-words-list {
+  border-top: 1px solid var(--mod-ln);
+  padding: 10px 0 4px;
+  margin-top: 8px;
+}
+.tp-sec-head {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mod-t2);
+  margin-bottom: 6px;
+}
+.tp-was-item {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--mod-tx);
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
+}
+.tp-was-item small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--mod-t3);
+  font-variant-numeric: tabular-nums;
+}
+.tp-word-item {
+  background: var(--mod-fill);
+  border-radius: 9px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+.tp-word-meta {
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--mod-t3);
+  margin-bottom: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.tp-word-text {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--mod-tx);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.tp-group-head {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mod-t2);
+  margin: 10px 0 6px;
+}
+.tp-group-head:first-child {
+  margin-top: 4px;
+}
+
 /* Idea trail detail popover (fixed in viewport) */
 #thread-popover {
   position: fixed;
@@ -9180,7 +9354,19 @@ const ZH_EN = {
   "等你定": "Waiting for you",
   "已定完": "Settled",
   "说明": "Note",
-  "来自": "From"
+  "来自": "From",
+  "要求": "Requirements",
+  "没做完": "Open",
+  "做完": "Done",
+  "不要了": "Dropped",
+  "凭什么算做完": "How verified",
+  "为什么不要了": "Why dropped",
+  "改过的旧说法": "Earlier wording",
+  "你当时说的原话": "What you said",
+  "原话没取到": "Original messages could not be loaded.",
+  "别的任务发来的": "From another chat",
+  "做完与不要了": "Done & dropped",
+  "其余没做完": "Remaining open"
 };
 const tr = (zh) => (Object.prototype.hasOwnProperty.call(ZH_EN, zh) ? wbKeys(wbI18n.lang === "zh" ? zh : ZH_EN[zh]) : zh);
 globalThis._wbTr = tr;
@@ -12548,6 +12734,7 @@ function pushAside(area, box, others) {
     image: "图片",
     flow: "流程图",
     thread: "思路线",
+    needs: "要求",
   };
 
   function getModuleKindLabel(kind) {
@@ -12559,6 +12746,7 @@ function pushAside(area, box, others) {
   function getModuleTitleText(data) {
     const t = data?.content && typeof data.content.title === "string" ? data.content.title.trim() : "";
     if (data?.kind === "thread" && (!t || t === MODULE_KIND_LABELS.thread)) return tr("思路线");
+    if (data?.kind === "needs" && (!t || t === MODULE_KIND_LABELS.needs)) return tr("要求");
     return t;
   }
 
@@ -12687,7 +12875,12 @@ function pushAside(area, box, others) {
       for (const o of c.options) { push(o?.name); push(o?.text); }
     }
     if (Array.isArray(c.items)) {
-      for (const it of c.items) { push(it?.at); push(it?.name); push(it?.text); push(it?.tag); }
+      for (const it of c.items) {
+        push(it?.at); push(it?.name); push(it?.text); push(it?.tag); push(it?.why);
+        if (Array.isArray(it?.was)) {
+          for (const old of it.was) push(old?.text);
+        }
+      }
     }
     if (Array.isArray(c.branches)) {
       for (const br of c.branches) {
@@ -15889,6 +16082,8 @@ function pushAside(area, box, others) {
         return Boolean(c.graph && typeof c.graph === "object" && Array.isArray(c.graph.nodes) && Array.isArray(c.graph.edges) && Number.isFinite(c.graph.w) && Number.isFinite(c.graph.h));
       case "thread":
         return Boolean(c.graph && typeof c.graph === "object" && Array.isArray(c.graph.nodes) && Array.isArray(c.graph.lines) && Number.isFinite(Number(c.graph.w)) && Number.isFinite(Number(c.graph.h)));
+      case "needs":
+        return Boolean(Array.isArray(c.items) && c.graph && typeof c.graph === "object" && Array.isArray(c.graph.cells) && Number.isFinite(Number(c.graph.w)) && Number.isFinite(Number(c.graph.h)));
       default:
         return false;
     }
@@ -17599,6 +17794,103 @@ function pushAside(area, box, others) {
     body.appendChild(stage);
   }
 
+  function renderModuleNeeds(body, c, docId) {
+    const graph = c.graph && typeof c.graph === "object" ? c.graph : { w: 1200, h: 0, cells: [], more: 0 };
+    const items = Array.isArray(c.items) ? c.items : [];
+    const cells = Array.isArray(graph.cells) ? graph.cells : [];
+    const more = Math.max(0, Number(graph.more) || 0);
+    const openTotal = cells.length + more;
+
+    const head = document.createElement("div");
+    head.className = "wb-needs-head";
+    const h2 = document.createElement("h2");
+    h2.className = "wb-mod-title";
+    h2.textContent = (!c.title || c.title === MODULE_KIND_LABELS.needs) ? tr("要求") : c.title;
+    head.appendChild(h2);
+
+    const summary = document.createElement("div");
+    summary.className = "wb-needs-summary";
+    summary.textContent = more > 0
+      ? bi(`${openTotal} open, showing first ${cells.length}`, `还差 ${openTotal} 条，列出前 ${cells.length} 条`)
+      : bi(`${openTotal} open`, `还差 ${openTotal} 条`);
+    head.appendChild(summary);
+    body.appendChild(head);
+
+    const gw = Math.max(200, Math.round(Number(graph.w) || 1200));
+    const gh = Math.max(0, Math.round(Number(graph.h) || 0));
+    const stage = document.createElement("div");
+    stage.className = "wb-needs-stage";
+    stage.style.width = `${gw}px`;
+    stage.style.height = `${gh}px`;
+
+    const itemByKey = new Map(items.map((it, idx) => [it.key, { ...it, n: idx + 1 }]));
+
+    for (const cell of cells) {
+      if (!cell || !Number.isFinite(Number(cell.x)) || !Number.isFinite(Number(cell.y))) continue;
+      const info = itemByKey.get(cell.key) || (Number.isInteger(cell.n) ? { ...items[cell.n - 1], n: cell.n } : null);
+      if (!info) continue;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "wb-need-cell";
+      btn.dataset.needKey = info.key;
+      btn.dataset.needNum = String(cell.n);
+      btn.style.left = `${Math.round(Number(cell.x))}px`;
+      btn.style.top = `${Math.round(Number(cell.y))}px`;
+      btn.style.width = `${Math.round(Number(cell.w) || 400)}px`;
+
+      const numSpan = document.createElement("span");
+      numSpan.className = "wb-need-num";
+      numSpan.textContent = String(cell.n);
+      btn.appendChild(numSpan);
+
+      const textSpan = document.createElement("span");
+      textSpan.className = "wb-need-text";
+      textSpan.textContent = info.text || "";
+      btn.appendChild(textSpan);
+
+      if (cell.was && Array.isArray(info.was) && info.was.length > 0) {
+        const latestWas = info.was[info.was.length - 1]?.text || "";
+        if (latestWas) {
+          const wasSpan = document.createElement("span");
+          wasSpan.className = "wb-need-was";
+          wasSpan.textContent = bi(`Was: ${latestWas}`, `原来：${latestWas}`);
+          btn.appendChild(wasSpan);
+        }
+      }
+
+      btn.addEventListener("click", (e) => {
+        if (activeTool !== "select" || spacePressed) return;
+        e.stopPropagation();
+        openNeedPopover({ docId, items, graph, cell, anchorEl: btn });
+      });
+      stage.appendChild(btn);
+    }
+
+    if (graph.foot && Number.isFinite(Number(graph.foot.y))) {
+      const foot = graph.foot;
+      const parts = [];
+      if (Number(foot.done) > 0) parts.push(bi(`${foot.done} done`, `做完 ${foot.done} 条`));
+      if (Number(foot.dropped) > 0) parts.push(bi(`${foot.dropped} dropped`, `不要了 ${foot.dropped} 条`));
+      if (more > 0) parts.push(bi(`${more} more open`, `其余 ${more} 条没做完`));
+      if (parts.length > 0) {
+        const footBtn = document.createElement("button");
+        footBtn.type = "button";
+        footBtn.className = "wb-need-foot";
+        footBtn.dataset.needFoot = "1";
+        footBtn.style.top = `${Math.round(Number(foot.y))}px`;
+        footBtn.textContent = parts.join(" · ");
+        footBtn.addEventListener("click", (e) => {
+          if (activeTool !== "select" || spacePressed) return;
+          e.stopPropagation();
+          openNeedPopover({ docId, items, graph, cell: null, anchorEl: footBtn });
+        });
+        stage.appendChild(footBtn);
+      }
+    }
+
+    body.appendChild(stage);
+  }
+
   function renderModuleContentIntoBody(body, kind, content, { docId = null, zoneTone = "" } = {}) {
     const fakeDoc = { type: "module", kind, content };
     if (isRenderableModuleData(fakeDoc)) {
@@ -17614,6 +17906,7 @@ function pushAside(area, box, others) {
           case "image": renderModuleImage(body, content, docId); break;
           case "flow": renderModuleFlow(body, content, zoneTone); break;
           case "thread": renderModuleThread(body, content, docId); break;
+          case "needs": renderModuleNeeds(body, content, docId); break;
           default: renderModuleFallback(body, fakeDoc); break;
         }
       } catch {
@@ -17740,12 +18033,270 @@ function pushAside(area, box, others) {
     openNewCommentForBlock(docId, { precheckSend: false, focusInput: true, at, initialDraft: prefix });
   }
 
+  function needStateLabel(state) {
+    if (state === "done") return tr("做完");
+    if (state === "dropped") return tr("不要了");
+    return tr("没做完");
+  }
+
+  function commentOnNeedItem(docId, anchorPos, n, text) {
+    const doc = elementsMap.get(docId);
+    closeThreadPopover({ restoreFocus: false });
+    if (!doc) return;
+    const d = getEffectiveElementData(doc);
+    const baseX = Number(d?.x) || 0;
+    const baseY = Number(d?.y) || 0;
+    const at = anchorPos && Number.isFinite(Number(anchorPos.x)) && Number.isFinite(Number(anchorPos.y))
+      ? { x: Math.round(baseX + 36 + Number(anchorPos.x)), y: Math.round(baseY + 116 + Number(anchorPos.y)) }
+      : getBlockTopRightAt(docId);
+    const prefix = bi(`Requirement #${n}: ${text}\n`, `第 ${n} 条要求：${text}\n`);
+    openNewCommentForBlock(docId, { precheckSend: false, focusInput: true, at, initialDraft: prefix });
+  }
+
+  function renderNeedsPopover(st, makeHeader) {
+    const items = Array.isArray(st.items) ? st.items : [];
+    const indexed = items.map((it, idx) => ({ ...it, n: idx + 1 }));
+    const shownKeys = new Set((st.graph?.cells || []).map((c) => c?.key).filter(Boolean));
+
+    if (st.view === "foot") {
+      const doneList = indexed.filter((it) => it.state === "done");
+      const droppedList = indexed.filter((it) => it.state === "dropped");
+      const extraOpenList = indexed.filter((it) => it.state === "open" && !shownKeys.has(it.key));
+      const title = extraOpenList.length > 0 && doneList.length === 0 && droppedList.length === 0
+        ? tr("其余没做完")
+        : tr("做完与不要了");
+      threadPopoverEl.setAttribute("aria-label", title);
+      const { header } = makeHeader(title, false);
+      threadPopoverEl.appendChild(header);
+
+      const appendGroup = (label, list) => {
+        if (!list.length) return;
+        const gh = document.createElement("div");
+        gh.className = "tp-group-head";
+        gh.textContent = `${label} (${list.length})`;
+        threadPopoverEl.appendChild(gh);
+        const wrap = document.createElement("div");
+        wrap.className = "tp-more-list";
+        for (const it of list) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "tp-more-item";
+          btn.dataset.footNeedKey = it.key;
+          const b = document.createElement("b");
+          const numSpan = document.createElement("span");
+          numSpan.className = "tp-need-num";
+          numSpan.textContent = `#${it.n}`;
+          b.appendChild(numSpan);
+          b.appendChild(document.createTextNode(it.text || it.key));
+          btn.appendChild(b);
+          if (it.why) {
+            const sp = document.createElement("span");
+            sp.textContent = it.why;
+            btn.appendChild(sp);
+          }
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            void loadNeedPopoverItem(it.key);
+          });
+          wrap.appendChild(btn);
+        }
+        threadPopoverEl.appendChild(wrap);
+      };
+      appendGroup(tr("其余没做完"), extraOpenList);
+      appendGroup(tr("做完"), doneList);
+      appendGroup(tr("不要了"), droppedList);
+
+      threadPopoverEl.hidden = false;
+      positionThreadPopover();
+      return;
+    }
+
+    const fromFoot = st.fromFoot === true;
+    const localItem = indexed.find((it) => it.key === st.selectedKey) || null;
+    const need = st.data?.need || localItem;
+    const titleText = need ? need.text : (st.selectedKey || tr("要求"));
+    const titleNum = need?.n;
+    threadPopoverEl.setAttribute("aria-label", titleNum ? bi(`Requirement #${titleNum}: ${titleText}`, `第 ${titleNum} 条：${titleText}`) : titleText);
+    const { header } = makeHeader(titleText, fromFoot, titleNum ? `#${titleNum}` : "");
+    threadPopoverEl.appendChild(header);
+
+    if (!need) {
+      const er = document.createElement("div");
+      er.className = "tp-err";
+      er.textContent = tr("读不到这条的记录");
+      threadPopoverEl.appendChild(er);
+      threadPopoverEl.hidden = false;
+      positionThreadPopover();
+      return;
+    }
+
+    const meta = document.createElement("div");
+    meta.className = "tp-meta";
+    const metaParts = [needStateLabel(need.state)];
+    const atStr = formatLocalShortTime(need.at);
+    if (atStr) metaParts.push(atStr);
+    meta.textContent = metaParts.join(" · ");
+    threadPopoverEl.appendChild(meta);
+
+    if (need.why) {
+      const whyBox = document.createElement("div");
+      whyBox.className = "tp-why";
+      const wb = document.createElement("b");
+      wb.textContent = need.state === "done" ? tr("凭什么算做完") : need.state === "dropped" ? tr("为什么不要了") : tr("说明");
+      whyBox.appendChild(wb);
+      whyBox.appendChild(document.createTextNode(need.why));
+      if (need.endAt) {
+        const sm = document.createElement("small");
+        sm.textContent = formatLocalShortTime(need.endAt);
+        whyBox.appendChild(sm);
+      }
+      threadPopoverEl.appendChild(whyBox);
+    }
+
+    if (Array.isArray(need.was) && need.was.length > 0) {
+      const wasSec = document.createElement("div");
+      wasSec.className = "tp-was-list";
+      const hd = document.createElement("div");
+      hd.className = "tp-sec-head";
+      hd.textContent = tr("改过的旧说法");
+      wasSec.appendChild(hd);
+      for (const old of need.was) {
+        const row = document.createElement("div");
+        row.className = "tp-was-item";
+        row.appendChild(document.createTextNode(old?.text || ""));
+        if (old?.at) {
+          const sm = document.createElement("small");
+          sm.textContent = formatLocalShortTime(old.at);
+          row.appendChild(sm);
+        }
+        wasSec.appendChild(row);
+      }
+      threadPopoverEl.appendChild(wasSec);
+    }
+
+    // Original user words — rendered ONLY inside this ephemeral popover, never persisted/exported/searched
+    if (st.loading) {
+      const ld = document.createElement("div");
+      ld.className = "tp-loading";
+      ld.textContent = tr("正在读取…");
+      threadPopoverEl.appendChild(ld);
+    } else if (st.wordsError) {
+      const er = document.createElement("div");
+      er.className = "tp-words-list";
+      const p = document.createElement("div");
+      p.className = "tp-err";
+      p.textContent = tr("原话没取到");
+      er.appendChild(p);
+      threadPopoverEl.appendChild(er);
+    } else if (Array.isArray(st.data?.words) && st.data.words.length > 0) {
+      const wSec = document.createElement("div");
+      wSec.className = "tp-words-list";
+      const hd = document.createElement("div");
+      hd.className = "tp-sec-head";
+      hd.textContent = tr("你当时说的原话");
+      wSec.appendChild(hd);
+      for (const w of st.data.words) {
+        const card = document.createElement("div");
+        card.className = "tp-word-item";
+        const mParts = [];
+        const wt = formatLocalShortTime(w?.at);
+        if (wt) mParts.push(wt);
+        if (w?.who === "task") mParts.push(tr("别的任务发来的"));
+        if (mParts.length > 0) {
+          const wm = document.createElement("div");
+          wm.className = "tp-word-meta";
+          wm.textContent = mParts.join(" · ");
+          card.appendChild(wm);
+        }
+        const txt = document.createElement("div");
+        txt.className = "tp-word-text";
+        txt.textContent = typeof w?.text === "string" ? w.text : "";
+        card.appendChild(txt);
+        wSec.appendChild(card);
+      }
+      threadPopoverEl.appendChild(wSec);
+    }
+
+    const foot = document.createElement("footer");
+    foot.className = "tp-foot";
+    const commentBtn = document.createElement("button");
+    commentBtn.type = "button";
+    commentBtn.className = "tp-comment-btn";
+    commentBtn.dataset.needComment = need.key;
+    commentBtn.textContent = tr("评论这条");
+    commentBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const anchorPos = st.cell
+        ? { x: Number(st.cell.x) + 20, y: Number(st.cell.y) + 20 }
+        : (st.graph?.foot ? { x: 20, y: Number(st.graph.foot.y) + 16 } : null);
+      commentOnNeedItem(st.docId, anchorPos, need.n, need.text);
+    });
+    foot.appendChild(commentBtn);
+    threadPopoverEl.appendChild(foot);
+
+    threadPopoverEl.hidden = false;
+    positionThreadPopover();
+  }
+
+  async function loadNeedPopoverItem(key) {
+    if (!threadPopoverState || threadPopoverState.mode !== "needs") return;
+    const reqId = ++threadPopoverReqSeq;
+    threadPopoverState.view = "need";
+    threadPopoverState.selectedKey = key;
+    threadPopoverState.reqId = reqId;
+    threadPopoverState.loading = true;
+    threadPopoverState.data = null;
+    threadPopoverState.wordsError = false;
+    renderThreadPopover();
+    const res = await callPageHistory({ action: "need", key });
+    if (!threadPopoverState || threadPopoverState.reqId !== reqId) return;
+    threadPopoverState.loading = false;
+    if (res.ok && res.need) {
+      threadPopoverState.data = res;
+      threadPopoverState.wordsError = false;
+    } else {
+      threadPopoverState.data = null;
+      threadPopoverState.wordsError = true;
+    }
+    renderThreadPopover();
+    const closeBtn = threadPopoverEl.querySelector(".tp-close");
+    if (closeBtn instanceof HTMLElement) closeBtn.focus({ preventScroll: true });
+  }
+
+  function openNeedPopover({ docId, items, graph, cell, anchorEl }) {
+    if (!threadPopoverEl) return;
+    exitModuleHistoryPreview();
+    const isFoot = !cell;
+    threadPopoverState = {
+      mode: "needs",
+      docId,
+      items: Array.isArray(items) ? items : [],
+      graph: graph || null,
+      cell: cell || null,
+      fromFoot: isFoot,
+      anchorEl,
+      view: isFoot ? "foot" : "need",
+      selectedKey: isFoot ? null : cell.key,
+      reqId: ++threadPopoverReqSeq,
+      loading: !isFoot,
+      data: null,
+      wordsError: false,
+    };
+    if (isFoot) {
+      renderThreadPopover();
+      const closeBtn = threadPopoverEl.querySelector(".tp-close");
+      if (closeBtn instanceof HTMLElement) closeBtn.focus({ preventScroll: true });
+    } else {
+      void loadNeedPopoverItem(cell.key);
+    }
+  }
+
   function renderThreadPopover() {
     if (!threadPopoverEl || !threadPopoverState) return;
     const st = threadPopoverState;
     threadPopoverEl.replaceChildren();
 
-    const makeHeader = (titleText, showBack = false) => {
+    const makeHeader = (titleText, showBack = false, numPrefix = "") => {
       const header = document.createElement("header");
       header.className = "tp-head";
       const main = document.createElement("div");
@@ -17758,18 +18309,25 @@ function pushAside(area, box, others) {
         backBtn.addEventListener("click", (e) => {
           e.stopPropagation();
           if (!threadPopoverState) return;
-          threadPopoverState.view = "more";
+          threadPopoverState.view = threadPopoverState.mode === "needs" ? "foot" : "more";
           threadPopoverState.selectedKey = null;
           threadPopoverState.loading = false;
           threadPopoverState.data = null;
           threadPopoverState.error = null;
+          threadPopoverState.wordsError = false;
           renderThreadPopover();
         });
         main.appendChild(backBtn);
       }
       const h3 = document.createElement("h3");
       h3.className = "tp-title";
-      h3.textContent = titleText;
+      if (numPrefix) {
+        const sp = document.createElement("span");
+        sp.className = "tp-need-num";
+        sp.textContent = numPrefix;
+        h3.appendChild(sp);
+      }
+      h3.appendChild(document.createTextNode(titleText));
       main.appendChild(h3);
       header.appendChild(main);
 
@@ -17785,6 +18343,11 @@ function pushAside(area, box, others) {
       header.appendChild(closeBtn);
       return { header, closeBtn };
     };
+
+    if (st.mode === "needs") {
+      renderNeedsPopover(st, makeHeader);
+      return;
+    }
 
     if (st.view === "more") {
       const ids = Array.isArray(st.node?.ids) ? st.node.ids : [];
@@ -18003,6 +18566,7 @@ function pushAside(area, box, others) {
     exitModuleHistoryPreview();
     const isMore = node.kind === "more" && Array.isArray(node.ids) && node.ids.length > 0;
     threadPopoverState = {
+      mode: "thread",
       docId,
       node,
       ideas: Array.isArray(ideas) ? ideas : [],
@@ -18029,13 +18593,13 @@ function pushAside(area, box, others) {
   }
   document.addEventListener("pointerdown", (e) => {
     if (!threadPopoverState || !threadPopoverEl || threadPopoverEl.hidden) return;
-    if (e.target instanceof Element && (threadPopoverEl.contains(e.target) || e.target.closest(".wb-thread-node, .wb-thread-dot"))) return;
+    if (e.target instanceof Element && (threadPopoverEl.contains(e.target) || e.target.closest(".wb-thread-node, .wb-thread-dot, .wb-need-cell, .wb-need-foot"))) return;
     closeThreadPopover({ restoreFocus: false });
   });
 
   function isHistoryEligibleModule(doc) {
     const d = doc?.data;
-    return Boolean(d && d.type === "module" && d.kind !== "sheet" && d.kind !== "thread" && typeof d.key === "string" && d.key);
+    return Boolean(d && d.type === "module" && d.kind !== "sheet" && d.kind !== "thread" && d.kind !== "needs" && typeof d.key === "string" && d.key);
   }
 
   function getCachedModuleVersions(doc) {
@@ -19950,7 +20514,7 @@ function pushAside(area, box, others) {
         if (!d || d.resolved) continue;
         if (d.on && elementsMap.has(d.on)) {
           const targetDoc = elementsMap.get(d.on);
-          const isThreadPinpoint = targetDoc?.data?.type === "module" && targetDoc.data.kind === "thread"
+          const isThreadPinpoint = targetDoc?.data?.type === "module" && (targetDoc.data.kind === "thread" || targetDoc.data.kind === "needs")
             && d.at && Number.isFinite(d.at.x) && Number.isFinite(d.at.y);
           if (isThreadPinpoint) {
             standalone.push(doc);
@@ -21530,7 +22094,7 @@ function pushAside(area, box, others) {
     commentUi.open = true;
     commentUi.anchorType = anchorType;
     commentUi.on = on;
-    const isThreadOn = isAliveBlock && elementsMap.get(on)?.data?.type === "module" && elementsMap.get(on)?.data?.kind === "thread";
+    const isThreadOn = isAliveBlock && elementsMap.get(on)?.data?.type === "module" && (elementsMap.get(on)?.data?.kind === "thread" || elementsMap.get(on)?.data?.kind === "needs");
     commentUi.at = isAliveBlock
       ? (isThreadOn && d.at && Number.isFinite(d.at.x) && Number.isFinite(d.at.y) ? { x: d.at.x, y: d.at.y } : getBlockTopRightAt(on))
       : (d.at ? { x: d.at.x, y: d.at.y } : { x: 0, y: 0 });
@@ -21581,7 +22145,7 @@ function pushAside(area, box, others) {
     const usePointAnchor = Boolean(
       commentUi.anchorType === "block" &&
       onDoc?.data?.type === "module" &&
-      onDoc.data.kind === "thread" &&
+      (onDoc.data.kind === "thread" || onDoc.data.kind === "needs") &&
       commentUi.at &&
       Number.isFinite(commentUi.at.x) &&
       Number.isFinite(commentUi.at.y)
@@ -39990,7 +40554,7 @@ function pushAside(area, box, others) {
         "#file-picker-dialog, #file-picker-backdrop, #file-view-dialog, #file-view-backdrop, " +
         "#thread-popover, .wb-image-href-badge, .wb-file-btn, #coderef-popover" +
         (activeTool === "comment" ? "" : ", .wb-coderef-badge") +
-        (activeTool === "select" && !spacePressed ? ", .wb-thread-node, .wb-thread-dot" : "")
+        (activeTool === "select" && !spacePressed ? ", .wb-thread-node, .wb-thread-dot, .wb-need-cell, .wb-need-foot" : "")
       )
     );
   }
@@ -40248,7 +40812,7 @@ function pushAside(area, box, others) {
     if (activeTool === "comment" && e.button === 0) {
       if (hitId && elementsMap.has(hitId)) {
         const hitDoc = elementsMap.get(hitId);
-        const isThread = hitDoc?.data?.type === "module" && hitDoc.data.kind === "thread";
+        const isThread = hitDoc?.data?.type === "module" && (hitDoc.data.kind === "thread" || hitDoc.data.kind === "needs");
         const pt = isThread ? screenToWorld(e.clientX, e.clientY) : null;
         openNewCommentForBlock(hitId, {
           precheckSend: false,
@@ -41509,7 +42073,7 @@ function pushAside(area, box, others) {
 
     // Space hold for temporary pan (N17/N19)
     if (e.code === "Space" && !mod && !e.altKey) {
-      if (e.target instanceof Element && e.target.closest(".wb-thread-node, .wb-thread-dot, #thread-popover, .fb-ver-group")) return;
+      if (e.target instanceof Element && e.target.closest(".wb-thread-node, .wb-thread-dot, .wb-need-cell, .wb-need-foot, #thread-popover, .fb-ver-group")) return;
       e.preventDefault();
       if (followingAgent) stopFollowingAgent(true);
       if (!spacePressed) {
