@@ -295,6 +295,11 @@ test('手册里思路线的例子能原样写上板；md 快照里有思路线',
   assert.equal((await draw({ modules: [pitch] })).ok, true);
   assert.equal((await draw(args)).ok, true);
   assert.match(readFileSync(join(host.workdir, 'docs/board.md'), 'utf8'), /(放弃：|Dropped: )Lowest price in town.*A rival cut theirs to 8/);
+  const split = JSON.parse(page.match(/board_draw (\{ "thread": \[ \{ "key": "night"[\s\S]*?\] \})\n```/)[1]);
+  const done = await draw(split);
+  assert.equal(done.ok, true, JSON.stringify(done));
+  assert.deepEqual(done.splits, [{ to: 'guard', from: 'pitch', text: 'Evening break', idea: 'night' }]);
+  assert.match(readFileSync(join(host.workdir, 'docs/board.md'), 'utf8'), /The guard keeps one cup warm.*Nobody sells this after eight/);
 });
 
 test('一次换掉二十块，旧内容一块不少', async t => {

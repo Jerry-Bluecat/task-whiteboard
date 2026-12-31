@@ -12,11 +12,11 @@ The plugin handles size, spacing and color. Blue marks the point to look at, amb
 
 ## Idea trail
 
-Long work changes direction. A branching line along the bottom of the sheet keeps track of it:
+Long work changes direction. The board keeps the old next to the new:
 
-- **Blue** ideas are still being pursued.
-- **Gray crosses** mark dropped ideas, each with a one-line reason.
-- **Amber** waits for your decision.
+- **A dropped idea** sits under the module it belonged to, gray and crossed out, with a one-line reason.
+- **A line that lived on** is marked blue there and linked to the new module it became. The new module names the line it came from.
+- **Ideas without a module** are counted in one line at the bottom.
 
 Click any of them to see what the board said at the time. To bring a dropped idea back, comment on it and send the comment to the agent.
 

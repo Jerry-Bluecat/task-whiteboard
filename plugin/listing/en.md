@@ -13,7 +13,7 @@ Ask your agent to draw what is hard to explain in chat. It puts the conclusion o
 **Keep long conversations on track**
 
 - **Requirements**: one short paragraph sums up what you asked for, with a better way when there is one. Click it for every item, its earlier wording and your own words.
-- **Idea trail**: dropped ideas stay on the board with the reason.
+- **Old next to new**: a dropped idea stays under its module, crossed out with the reason. What grew out of it is linked with a line.
 - After a long conversation is compacted, the agent gets the rules, ideas and open requirements back before it writes.
 
 **Pick a board**: the name in the top left corner shows where you are. Click it to switch.

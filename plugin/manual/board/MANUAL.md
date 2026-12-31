@@ -86,7 +86,7 @@ board_draw { "sheet": { "zones": [ { "key": "what", "title": "What we fixed" }, 
     "items": [ { "name": "Install", "text": "Five minutes" }, { "name": "Watch", "text": "Go back if anything breaks" }, { "name": "Open up", "text": "Tell the other tasks" } ] } ] }
 ```
 
-Afterward, send only the module that changed, with the same `key`. Do not redraw the board or add a second copy beside it. **When an idea changes, do not just overwrite it:** record the old one and why it was dropped in `thread`, in the same call. The user sees the branches along the bottom of the sheet (see "Idea trail" in `references/modules.md`).
+Afterward, send only the module that changed, with the same `key`. Do not redraw the board or add a second copy beside it. **When an idea changes, do not just overwrite it:** record the old one and why it was dropped in `thread`, in the same call. The user sees it crossed out under its module. **When part of it lives on as something new, draw that as its own module with `from`**, and the plugin links the two (see "Idea trail" in `references/modules.md`).
 
 **Several deliverables at once?** Show in one table what comes first, what each depends on and why. When the user adds one, re-rank everything unfinished instead of adding it at the end (see "Several deliverables" in `references/modules.md`).
 

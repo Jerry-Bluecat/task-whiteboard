@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.23.0
+
+### Added
+
+- New modules can say which line they grew out of. The board marks that line and links it to the new module, and the plugin refuses a quote it cannot find in the source.
+- A module that was removed while something split from it is still on the board stays as a small gray card, so the line has a start.
+
+### Changed
+
+- Dropped ideas now sit under the module they belonged to, crossed out with the reason. This replaces the idea trail along the bottom of the sheet. Ideas that no longer have a module are counted in one line.
+- When an agent drops an idea, it no longer has to repeat which modules showed it.
+
+### Known limits
+
+- A board drawn with 0.22.0 keeps its old trail until the agent next draws on it. No idea is lost.
+- Older boards do not record which line a module came from, so links appear only for modules drawn from now on, or when the agent adds the source.
+
 ## 0.22.0
 
 ### Added

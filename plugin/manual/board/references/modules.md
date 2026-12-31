@@ -37,7 +37,7 @@ Leave out anything that answers none of these four questions. Keep it in a proje
 
 ## Idea trail
 
-A long task changes its mind many times. The trail along the bottom of the sheet shows which ideas are still being pursued, which were dropped and why, and what waits for the user. You record ideas in `thread`; the plugin draws the branches, dates them and keeps the old content, which the user can open.
+A long task changes its mind many times. You record ideas in `thread`. The plugin puts each dropped idea **under the module it belonged to**, crossed out with the reason, and keeps the old content, which the user can open. When a new module grows out of an old one, the plugin draws a line between them.
 
 ```json
 board_draw { "thread": [
@@ -52,13 +52,13 @@ board_draw { "thread": [
 | `key` | Stable name for the idea; send it again to update it |
 | `name` | Short name, up to 16 full-width or about 28 Latin characters. Write the idea, not "Version 2" |
 | `after` | The idea it grew out of. Omit it to open a new question; then `name` is the question. It cannot be changed later |
-| `state` | `on` (default) being pursued, `dropped` given up, `ask` waiting for the user. `done` marks a question as settled, for entries without `after` only; it stays on the board as one line with the idea you kept and the dropped ones |
+| `state` | `on` (default) being pursued, `dropped` given up, `ask` waiting for the user. `done` marks a question as settled, for entries without `after` only; the dropped ideas stay under the module you kept |
 | `why` | One line, up to 20 full-width or about 36 Latin characters. Required for `dropped`: the real reason, in the user's words if they gave it. If you do not know, ask or write "reason not given"; do not invent one |
 | `covers` | Keys of the modules that show this idea. When it is dropped or its module goes to another idea, the plugin keeps what those modules said |
 
 **Say what kind of change it is.** When a call takes away most of a module's old text, or removes a module, do one of these. Otherwise nothing is written and you get `IDEA_CHANGE_UNDECLARED`:
 
-- **The idea changed:** add a `thread` entry whose `covers` names that module. Record the old idea as `dropped` with its reason and the new one with `after`.
+- **The idea changed:** record the old idea as `dropped` with its reason in `thread`, and the new one with `after`. The old entry needs `covers` naming that module, unless it already has it.
 - **Same idea, updated, corrected or shortened:** put `"same": true` on the module. To tidy up a module, use `remove: [ { "key": "x", "same": true } ]`. Do not use it to get past the check: the user would look for the old idea and not find it.
 
 Small edits, new numbers and added items need nothing.
@@ -67,6 +67,23 @@ Small edits, new numbers and added items need nothing.
 - Before proposing something, look at the dropped ideas (`board_open` and `op: "handoff"` list the latest). Do not bring one back as new. If the user wants it again, set the same `key` to `on`.
 - A question may have several ideas at once. At most 4 open questions and 8 ideas being pursued. When a question is settled, set it to `done`.
 - Up to 12 entries per call; `thread` can be sent alone. Do not draw your own history of ideas in a table or timeline.
+
+### Split a new module out of an old one
+
+When part of an old idea lives on as something new, give the new thing its own module and say where it came from with `from`. Do not overwrite the old module with it, and do not leave the two unconnected.
+
+```json
+board_draw { "thread": [ { "key": "night", "state": "dropped", "why": "The school closes at eight" } ],
+  "modules": [ { "key": "guard", "kind": "table", "title": "The guard keeps one cup warm", "cols": [ "Step", "What happens" ], "rows": [ [ "Opening", "He knocks on every door" ] ], "from": { "key": "pitch", "text": "Evening break" } } ],
+  "remove": [ "pitch" ] }
+```
+
+- `from.key` is the module it came from. `from.text` is the line it grew out of, **copied exactly** from that module as it is now or from an earlier version you dropped, up to 20 full-width or about 36 Latin characters. Leave `text` out if it came from the whole module. A quote the plugin cannot find is refused; do not make one up.
+- Under the old module, the line you used is marked in blue and linked to the new module; the lines you did not use are crossed out.
+- Several modules can come from one. Put sources in a section on the left and what grew out of them in the sections to its right, so the lines are short.
+- If the old module itself should go, `remove` it in the same call. While something split from it is still on the board, it stays as a small grey card so the line has a start.
+- To add the source later, pass only `{ "key": "guard", "from": { … } }`; `"from": {}` removes it. If you leave `from` out and the new idea's `after` still has a module on the board, the plugin links the two by itself.
+- A module that only gets better is not a split. Update it under the same `key`.
 
 ## Requirements
 
@@ -234,7 +251,7 @@ These rules are enough for everyday boards. For a formal chart for a client or e
 - When the user drags a module, they change its order or section, and the plugin follows. If they drag it off the sheet, it stays there. You may change its content only; do not bring it back unless they ask. Locked modules cannot be changed and do not move. If the whole sheet is locked, ask the user to unlock it before any change that would resize it.
 - A board drawn earlier as a long column becomes a wide sheet the next time you draw with `modules`. Content and IDs stay. Define sections in the same call.
 - `board_write` cannot change a module's content or position, or replace it with another element. It can only lock it; delete with `remove`. A module locked by the user cannot be changed through any tool. If your change would move it, the whole call is refused and the reply names the module; ask the user to unlock it or change your approach.
-- When content is out of date, update it in place with the same `key`. If the idea behind it changed, record the old one in `thread` in the same call. Do not draw a new version beside it; the user can page through earlier versions of every module.
+- When content is out of date, update it in place with the same `key`. If the idea behind it changed, record the old one in `thread` in the same call. Do not draw a new version beside it; the user can page through earlier versions of every module. Something new that grew out of it is a new module with `from`.
 
 ## Check your work
 
@@ -242,6 +259,6 @@ These rules are enough for everyday boards. For a formal chart for a client or e
 2. **Up close:** do the module titles in each section prove that section's title?
 3. Is the sheet wide, with sections of similar height? If the reply warns that it is tall or uneven, move a module, add a section or shorten.
 4. Can the user immediately see what they must decide, on top or on a step in the flow?
-5. Did an idea change? The old one is on the trail with its reason.
+5. Did an idea change? The old one is under its module with the reason, and what grew out of it has `from`.
 6. Would anything not be missed? Delete it.
 7. Read back `viewContext.issues` and fix what it lists. If the page is closed, nothing can be measured; tell the user you have not seen it rendered.
