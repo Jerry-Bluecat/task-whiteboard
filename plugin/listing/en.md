@@ -10,6 +10,12 @@ Ask your agent to draw what is hard to explain in chat. It puts the conclusion o
 
 **Say what to change**: select a block and describe the change in chat, or comment on it and click **Send to agent**. Comments you do not send stay as your notes.
 
+**Keep long conversations on track**
+
+- **Requirements**: one short paragraph sums up what you asked for, with a better way when there is one. Click it for every item, its earlier wording and your own words.
+- **Idea trail**: dropped ideas stay on the board with the reason.
+- After a long conversation is compacted, the agent gets the rules, ideas and open requirements back before it writes.
+
 **Pick a board**: the name in the top left corner shows where you are. Click it to switch.
 
 - **This conversation only**: drafts that no other conversation sees.
@@ -24,6 +30,7 @@ Ask your agent to draw what is hard to explain in chat. It puts the conclusion o
 
 - The interface is available in English and Chinese.
 - You need Cindy 0.1.160 or later. Everyday use is tested on macOS. Automated tests also run on Windows, but nobody has tried it in Cindy on a Windows PC yet.
+- Requirements need your chat messages. Cindy offers task history as one permission; the plugin reads only the conversation that is using the board. Your words stay on this computer and show only in that conversation.
 - Boards stay on your computer; the plugin does not upload them. When an agent reads a board, its content goes to the model you use, as in any chat.
 - A project board writes a text copy to `docs/board.md` in the project folder. It does not overwrite files you wrote.
 - Sharing needs the names of your conversations, companions and projects. Nothing is sent until you click **Send**, and an agent cannot send for you.
