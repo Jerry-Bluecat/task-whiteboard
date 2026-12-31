@@ -171,6 +171,17 @@ test('原话不进白板、board.md、分享；清单会进 board.md，带旧说
   for (const text of [String(md), share.text, JSON.stringify(share), docs]) assert.doesNotMatch(text, /芝麻开门/);
 });
 
+test('手册里的例子能原样写上板', async t => {
+  const { say, draw, open, list } = setup(t);
+  for (let i = 1; i <= 8; i += 1) say(`第${i}句`);
+  await open();
+  await draw({ needs: [{ key: 'sites', text: 'Try it at two schools', from: ['m1'] }], notNeeds: ['m2', 'm4', 'm7'] });
+  const page = readFileSync(join(__dirname, '../manual/board/references/modules.md'), 'utf8').split('## Requirements')[1];
+  const saved = await draw(JSON.parse(page.match(/board_draw (\{[\s\S]*?\})\n```/)[1]));
+  assert.deepEqual([saved.ok, saved.wordsPending], [true, undefined], saved.text);
+  assert.deepEqual((await list()).map(item => [item.key, item.state]), [['sites', 'done'], ['cups', 'open'], ['team', 'dropped']]);
+});
+
 test('要求在思路线上面、都在最下面；只有清单也画得出来', async t => {
   const { say, call, draw, open } = setup(t);
   say('要便宜');

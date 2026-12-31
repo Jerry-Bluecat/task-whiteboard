@@ -469,8 +469,9 @@ test('H03 评论行动字段：真后台返回字段与手册「评论行动」�
 test('modules.md 的例子能原样写上板；九种模块、六种图表、每个字段都写到', async () => {
   const { MODULES_FOR_TEST: M } = require('../main.js');
   const page = read('manual/board/references/modules.md');
-  for (const kind of Object.keys(M.MODULE_LABELS)) if (kind !== 'thread') assert.ok(page.includes(`| \`${kind}\``), `没写模块 ${kind}`);
+  for (const kind of Object.keys(M.MODULE_LABELS)) if (!['thread', 'needs'].includes(kind)) assert.ok(page.includes(`| \`${kind}\``), `没写模块 ${kind}`);
   for (const field of ['key', 'name', 'after', 'state', 'why', 'covers']) assert.ok(page.split('## Idea trail')[1].includes(`| \`${field}\``), `思路线没写 ${field}`);
+  for (const field of ['key', 'text', 'state', 'why', 'from']) assert.ok(page.split('## Requirements')[1].includes(`| \`${field}\``), `要求没写 ${field}`);
   for (const chart of ['bar', 'pair', 'share', 'line', 'funnel', 'scatter']) assert.ok(page.includes(`| \`${chart}\``), `没写图表 ${chart}`);
   const fake = createFakeHost();
   const backend = createBoardBackend({ library: fake.library, fs: fake.fs, send: fake.send });

@@ -28,5 +28,5 @@ Cindy, Codex, Antigravity and your model provider have their own privacy terms.
 - Deleting an image from a board does not delete its stored copy, because undo and other boards may need it.
 - Uninstalling the connector removes neither boards nor permissions.
 - To remove permissions, [withdraw access](docs/permissions.md#withdraw-access).
-- Messages kept for the requirements list stay after you delete the conversation. Uninstalling the plugin and deleting its library in Cindy removes them.
+- Messages kept for the requirements list stay after you delete the conversation. Uninstalling the plugin does not remove them; delete its library in Cindy's settings, which also deletes your boards.
 - To remove a text copy, delete the file. It returns the next time an agent writes to that project board.
