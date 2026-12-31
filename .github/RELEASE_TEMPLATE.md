@@ -1,14 +1,24 @@
-# Task Whiteboard v0.22.0 · Windows
+# Task Whiteboard v0.22.0 · Nothing you asked for gets lost
 
-Plan a launch, follow a slow request or compare three approaches alongside your agent. Pick a block, leave a comment and send it when you want a revision.
+In a long conversation, requests slip away and new ideas overwrite old ones. This version keeps both on the board.
 
 ## Highlights
 
-- View and open project files on Windows, including files with Chinese names.
-- Connect Codex and Antigravity on Windows with `Install.cmd`.
-- Shortcut hints match your keyboard.
+- **Requirements.** One short paragraph on the board sums up everything you asked for, with a better way when the agent sees one. Click it for every requirement, its earlier wording and your own words.
+- **Idea trail.** A branching line shows which ideas are still pursued, which were dropped and why.
+- **Reminder after compaction.** When Cindy compacts a long conversation, the agent gets the rules, ideas and open requirements back before it can write.
+- **Order first.** Ask for several things at once and the agent shows what comes first and why, then re-ranks when you add one.
+- Page through earlier versions of any block.
 
-Automated tests run on Windows. The plugin has not been tried in Cindy on a Windows PC yet, so please report what you find.
+## New permissions
+
+Cindy asks you to approve two when you update: compaction notices, and task history. Cindy offers history as one permission for all tasks. The plugin uses it only to read your messages in the conversation that is using the board, and keeps them on your computer.
+
+## Good to know
+
+- Codex and Antigravity do not share the conversation or report compaction. There the agent records requirements by itself.
+- The agent decides what counts as a requirement, so glance over the list now and then.
+- Automated tests run on Windows. The plugin has not been tried in Cindy on a Windows PC yet, so please report what you find.
 
 ## Choose your download
 
