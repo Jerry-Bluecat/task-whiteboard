@@ -399,6 +399,14 @@ function createFakeHost() {
     get clipboard() { return clipboard; },
     get peakFsWrites() { return peakFsWrites; },
     get lastCommitTime() { return lastCommitTime; },
+    // 测试用：把一份改动记录整个放进当前这块板
+    load(rows) {
+      for (const db of databases.values()) {
+        if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'board_changes'").get()) continue;
+        const known = db.prepare('PRAGMA table_info(board_changes)').all().map(item => item.name);
+        for (const row of rows) { const keys = Object.keys(row).filter(key => known.includes(key)); db.prepare(`INSERT OR REPLACE INTO board_changes (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).run(...keys.map(key => row[key])); }
+      }
+    },
     // 测试用：把板上某个元素改成旧版存下的样子
 plant(id, data) {
       for (const db of databases.values()) {
