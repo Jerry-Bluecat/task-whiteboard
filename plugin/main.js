@@ -656,7 +656,7 @@ const ELEMENT_ID = /^e[1-9]\d*$/;
 const THREAD_ID = /^c[1-9]\d*$/;
 const REPLY_ID = /^r[1-9]\d*$/;
 const CLAIM_ID = /^claim-[a-z0-9]{8}$/;
-const PAGE_TOOLS = new Set(['board_watch', 'board_page_commit', 'board_sync_view', 'board_page_comment', 'board_page_revert', 'board_page_resume',
+const PAGE_TOOLS = new Set(['board_page_history', 'board_watch', 'board_page_commit', 'board_sync_view', 'board_page_comment', 'board_page_revert', 'board_page_resume',
   'board_page_asset', 'board_page_workdir_file', 'board_page_project', 'board_page_share']);
 // 写了内容的工具：回话里带 where，agent 好告诉用户画在哪块
 const WHERE_TOOLS = new Set(['board_write', 'board_draw', 'board_progress', 'board_file_card']);
@@ -2677,9 +2677,9 @@ const MODULE_INNER = 744;
 const MAX_COLUMN_MODULES = 40;
 const MAX_MODULE_BATCH = 20;
 const MODULE_LABELS = { hero: '结论', decide: '要你定', steps: '步骤', timeline: '时间线', mindmap: '思维导图', table: '表格',
-  chart: '图表', image: '图片', flow: '流程图' };
+  chart: '图表', image: '图片', flow: '流程图', thread: '思路线' };
 const MODULE_LABELS_EN = { hero: 'Hero', decide: 'Decision', steps: 'Steps', timeline: 'Timeline', mindmap: 'Mind Map', table: 'Table',
-  chart: 'Chart', image: 'Image', flow: 'Flowchart' };
+  chart: 'Chart', image: 'Image', flow: 'Flowchart', thread: 'Idea trail' };
 const hasCJKText = value => typeof value === 'string' && /[\u4e00-\u9fff]/.test(value);
 function formatWhereForLang(where, lang = 'zh') {
   const raw = typeof where === 'string' ? where : '';
@@ -2690,7 +2690,7 @@ function formatWhereForLang(where, lang = 'zh') {
   if (raw.startsWith('项目：')) return `Project: ${raw.slice(3)}`;
   return raw || 'Task Whiteboard';
 }
-const MODULE_KINDS_TEXT = Object.entries(MODULE_LABELS).map(([kind, label]) => `${kind}（${label}）`).join('、');
+const MODULE_KINDS_TEXT = Object.entries(MODULE_LABELS).filter(([kind]) => kind !== 'thread').map(([kind, label]) => `${kind}（${label}）`).join('、');
 const CHART_KINDS = ['bar', 'pair', 'share', 'line', 'funnel', 'scatter'];
 const SHEET_KEY = '__sheet';
 const SHEET_TONES = ['plain', 'focus', 'case'];
@@ -2758,7 +2758,7 @@ function pushAside(area, box, others) {
   return { x: Math.round(next.x), y: Math.round(next.y) };
 }
 /* sheet-layout:end */
-const MODULE_BY_BOARD_DRAW = '模块的内容用 board_draw 的 modules 改（传同一个 key）；位置用 zone、after 挪；这里只能改 locked、groups、codeRef，或整块删除（整张大图的框不能删）';
+const MODULE_BY_BOARD_DRAW = '模块的内容用 board_draw 的 modules 改（传同一个 key）；位置用 zone、after 挪；删用 remove；这里只能改 locked、groups、codeRef';
 const MODULE_LOCKED_HINT = '用户锁定了这个模块，不能改、挪或删；要改先请用户解锁';
 const FLOW_NODE_MAX = 14;
 const FLOW_EDGE_MAX = 20;
@@ -2920,6 +2920,219 @@ function flowAsks(source, nodes) {
   return { asks };
 }
 
+// ---- 0.22.0 思路线（docs/41-thread-line.md）：想法一棵树 → 一张从左到右分叉的图。位置全在这里算，页面照着画
+const THREAD_KEY = '__thread';
+const THREAD_STATES = ['on', 'dropped', 'ask', 'done'];
+const MAX_IDEAS = 120;
+const MAX_IDEA_BATCH = 12;
+const MAX_IDEA_ENDS = 8;
+const MAX_IDEA_ROOTS = 4;
+const IDEA_NAME_EM = 16;
+const IDEA_WHY_EM = 20;
+const THREAD_NAME_PX = 40;
+const THREAD_WHY_PX = 32;
+const ideaText = (source, key, em, required, at) => {
+  const out = moduleText(source, key, 60, required, at);
+  if (out[key] && moduleTextWidth(out[key], 100) > em * 100) moduleStop(`${at}${key}`, `最多 ${em} 个汉字宽（英文约 ${Math.floor(em * 1.8)} 个字母），写短`);
+  return out;
+};
+// 存着的想法。refs 是放弃时那些模块的旧内容在改动记录里的位置
+function threadIdeas(source) {
+  const seen = new Map();
+  return moduleList(source, 'ideas', 1, MAX_IDEAS, (idea, at) => {
+    moduleObject(idea, at, ['key', 'name', 'after', 'state', 'why', 'at', 'endAt', 'covers', 'refs']);
+    if (!isModuleKey(idea.key) || seen.has(idea.key)) moduleStop(`${at}.key`, `必填、不重复，${MODULE_KEY_HINT}`);
+    if (idea.after !== undefined && !seen.has(idea.after)) moduleStop(`${at}.after`, '要是排在它前面的一条想法的 key');
+    if (!THREAD_STATES.includes(idea.state)) moduleStop(`${at}.state`, `只认 ${THREAD_STATES.join('、')}`);
+    if (idea.after === undefined ? !['on', 'done'].includes(idea.state) : idea.state === 'done') moduleStop(`${at}.state`, idea.after === undefined ? '这条是问题：只认 on，或定完了收起来用 done' : '只有问题（没有 after 的）能用 done；想法用 on、ask、dropped');
+    for (const key of ['at', 'endAt']) if (!(key === 'endAt' && idea[key] === undefined) && !(Number.isSafeInteger(idea[key]) && idea[key] >= 0)) moduleStop(`${at}.${key}`, '由插件填');
+    seen.set(idea.key, idea);
+    const covers = idea.covers === undefined ? undefined : moduleList(idea, 'covers', 1, MAX_COLUMN_MODULES, (key, field) => isModuleKey(key) ? key : moduleStop(field, '模块的 key'), `${at}.`);
+    const refs = idea.refs === undefined ? undefined : moduleList(idea, 'refs', 1, MAX_COLUMN_MODULES, (ref, field) => {
+      moduleObject(ref, field, ['key', 'id', 'seq']);
+      return isModuleKey(ref.key) && isElementId(ref.id) && Number.isSafeInteger(ref.seq) && ref.seq > 0 ? { key: ref.key, id: ref.id, seq: ref.seq } : moduleStop(field, '由插件填');
+    }, `${at}.`);
+    return { key: idea.key, ...ideaText(idea, 'name', IDEA_NAME_EM, true, `${at}.`), ...(idea.after === undefined ? {} : { after: idea.after }), state: idea.state,
+      ...ideaText(idea, 'why', IDEA_WHY_EM, idea.state === 'dropped', `${at}.`), at: idea.at, ...(idea.endAt === undefined ? {} : { endAt: idea.endAt }),
+      ...(covers ? { covers } : {}), ...(refs ? { refs } : {}) };
+  });
+}
+// 一棵树里谁还在走：自己没放弃，或放弃了但后面的想法从它来
+function threadTree(ideas) {
+  const nodes = new Map(ideas.map((idea, i) => [idea.key, { idea, i, kids: [] }]));
+  const roots = [];
+  for (const node of nodes.values()) if (node.idea.after === undefined) roots.push(node); else nodes.get(node.idea.after).kids.push(node);
+  for (const node of [...nodes.values()].reverse()) {
+    node.next = node.kids.filter(kid => kid.live);
+    node.live = node.idea.state !== 'dropped' || node.next.length > 0;
+    node.end = node.live && !node.next.length;
+  }
+  return { nodes, roots };
+}
+const threadInside = node => node.kids.flatMap(kid => [kid, ...threadInside(kid)]);
+
+// 每条线（lane）右头都有一条还在走的想法。分出去的线画在上面、越早越靠外，放弃的画在自己下面，所以弯线不穿过别人的字
+function threadGraph(every, inner) {
+  const closed = new Set(); // 定完收起来的问题，连同下面的都不画
+  for (const idea of every) if (idea.state === 'done' || closed.has(idea.after)) closed.add(idea.key);
+  const ideas = every.filter(idea => !closed.has(idea.key));
+  if (!ideas.length) return { w: inner, h: 60, now: inner, nodes: [], lines: [] };
+  const { nodes } = threadTree(ideas);
+  const list = [...nodes.values()];
+  const parentOf = node => nodes.get(node.idea.after);
+  const rootOf = node => { let at = node; while (parentOf(at)) at = parentOf(at); return at; };
+  const nameW = node => moduleTextWidth(node.idea.name, THREAD_NAME_PX, true);
+  const whyW = node => moduleTextWidth(node.idea.why ?? '', THREAD_WHY_PX);
+  const now = Math.floor(inner - 52 - Math.max(200, ...list.filter(node => node.end).map(node => Math.max(nameW(node), whyW(node)))));
+  const stubs = list.filter(node => !node.live && parentOf(node).live); // 连着下面的一起算一条
+  const steps = list.filter(node => node.live && !node.end && parentOf(node));
+
+  // depth：放弃的最多排几行；folded：收成一条的；muted：只留圈、不写字的；hidden：连圈都不画的。放不下返回 null（final 时照样给）
+  const attempt = (depth, folded, muted, hidden, final) => {
+    const gap = hidden ? 30 : 70;
+    const lanes = [];
+    const laneOf = new Map();
+    const events = [];
+    let cursor = 14;
+    const groups = new Map(); // 每个问题收起来的那几条，画在最早那条的位置
+    for (const node of folded) groups.set(rootOf(node), [...(groups.get(rootOf(node)) ?? []), node]);
+    const kept = list.filter(node => node.live || (stubs.includes(node) && (!folded.has(node) || groups.get(rootOf(node))[0] === node)));
+    for (const node of kept) {
+      const parent = parentOf(node);
+      const from = laneOf.get(parent);
+      if (!node.live) {
+        const group = folded.has(node) ? groups.get(rootOf(node)) : null;
+        const width = Math.max(group ? moduleTextWidth(`更早放弃的 ${group.length} 条`, THREAD_NAME_PX, true) : nameW(node), group ? 0 : whyW(node));
+        // 一次从深往浅放：前一条在第 3 行，下一条在第 2 行；放到第 1 行后，等右边都空了再从头来
+        let row = from.row - 1;
+        if (row < 1) {
+          cursor = Math.max(cursor, from.clear);
+          row = Math.min(depth, kept.filter(other => !other.live && laneOf.get(parentOf(other)) === from && other.i >= node.i).length);
+        }
+        from.row = row;
+        from.rows = Math.max(from.rows, row);
+        from.clear = Math.max(from.clear, cursor + 98 + width + 30);
+        events.push({ node, kind: group ? 'more' : 'dropped', lane: from, row, x: cursor, bend: 60, tail: 98 + width, group });
+        cursor += gap;
+        continue;
+      }
+      const fork = parent && parent.next[0] !== node;
+      const home = parent && !fork ? from : { parent: from ?? null, forks: [], label: 0, row: 0, rows: 0, clear: 0 };
+      if (home !== from) { lanes.push(home); from?.forks.push(home); }
+      laneOf.set(node, home);
+      if (hidden?.has(node) && !fork) continue; // 太多了：早先那几步不画，点后面的想法仍能看到它从哪来
+      const apart = hidden && !parent; // 挤的时候，问题单独写一行，不占分叉的地方
+      const shown = !apart && !(node.end && parent) && !muted.has(node);
+      if (from && (fork || shown)) cursor = Math.max(cursor, from.label); // 前一步的字写在线上方，让开它
+      const bend = fork ? 60 : 0;
+      const event = { node, kind: !parent ? 'root' : node.end ? 'dot' : node.idea.state === 'dropped' ? 'passed' : 'step', lane: home, x: cursor, bend, tail: bend + (shown ? nameW(node) - 14 : 20), text: shown };
+      if (home !== from) home.start = event;
+      if (apart) home.head = { up: 60, down: 0 };
+      if (shown) { home.label = cursor + event.tail + 36; home.words = true; }
+      if (node.end) home.finish = node;
+      events.push(event);
+      cursor += gap + bend;
+    }
+    // 右边「现在」一栏之前要全放得下；有空当就匀开，平均不超过 420 一格
+    const room = event => (hidden && event.row ? Math.min(inner - 10 - event.tail, now - 110) : now - 40 - event.tail) - 14;
+    const most = Math.min(...events.map(event => event.x > 14 ? room(event) / (event.x - 14) : room(event) >= 0 ? Infinity : 0));
+    if (most < 1 && !final) return null;
+    const scale = most < 1 ? Math.max(0, most) : Math.min(most, Math.max(1, 420 * events.length / cursor));
+    const px = event => Math.round(14 + (event.x - 14) * scale);
+
+    const rows = [];
+    const stack = home => {
+      if (home.head) rows.push(home.head);
+      home.forks.forEach(stack);
+      const { state, why } = home.finish.idea;
+      home.line = { up: Math.max(home.words ? 78 : 24, state === 'ask' ? 58 : 30), down: state === 'ask' ? (why ? 60 : 18) : why ? 70 : 28 };
+      home.below = Array.from({ length: home.rows }, () => ({ up: 30, down: 70 }));
+      rows.push(home.line, ...home.below);
+    };
+    for (const home of lanes) if (!home.parent) stack(home);
+    rows.forEach((row, i) => { row.y = i ? rows[i - 1].y + Math.max(rows[i - 1].down + row.up + 12, 84) : 40 + row.up; });
+
+    const out = [];
+    const lines = [];
+    for (const event of events) {
+      const { idea } = event.node;
+      const x = px(event) + event.bend;
+      if (event.row) {
+        const { y } = event.lane.below[event.row - 1];
+        const n = event.group ? event.group.length : threadInside(event.node).length;
+        lines.push({ from: [px(event), event.lane.line.y], to: [x, y], off: true });
+        out.push({ id: idea.key, kind: event.kind, x, y, at: idea.at, ...(event.group ? { ids: event.group.map(node => node.idea.key) } : { text: idea.name, sub: idea.why }), ...(n ? { n } : {}) });
+        continue;
+      }
+      const { y } = event.lane.line;
+      if (event.bend) lines.push({ from: [px(event), event.lane.parent.line.y], to: [x, y] });
+      out.push({ id: idea.key, kind: event.kind, x, y, at: idea.at, ...(event.text ? { text: idea.name } : {}) });
+    }
+    for (const { start, head, finish: { idea }, line: { y } } of lanes) {
+      if (head) out.push({ id: start.node.idea.key, kind: 'title', x: 14, y: head.y + 40, at: start.node.idea.at, text: start.node.idea.name });
+      lines.push({ from: [px(start) + start.bend, y], to: [now, y] });
+      out.push({ id: idea.key, kind: idea.state === 'ask' ? 'ask' : 'now', x: now, y, at: idea.at, text: idea.name, ...(idea.why ? { sub: idea.why } : {}) });
+    }
+    return { w: inner, h: rows.at(-1).y + rows.at(-1).down, now, nodes: out, lines };
+  };
+
+  // 先都写出来，放弃的排一到三行；不够就把最早放弃的收成一条，再藏早先那几步的字，最后连圈也不画
+  const none = new Set();
+  for (let fold = 0; fold <= stubs.length; fold += fold ? 1 : 2) {
+    for (const depth of [1, 2, 3]) {
+      const graph = attempt(depth, fold ? new Set(stubs.slice(0, fold)) : none, none, null, false);
+      if (graph) return graph;
+    }
+  }
+  const folded = stubs.length > 1 ? new Set(stubs) : none;
+  for (const hide of [false, true]) {
+    for (let n = 1; n <= steps.length; n++) {
+      const graph = attempt(1, folded, new Set(hide ? steps : steps.slice(0, n)), hide ? new Set(steps.slice(0, n)) : null, false);
+      if (graph) return graph;
+    }
+  }
+  return attempt(1, folded, new Set(steps), new Set(steps), true);
+}
+/* 思路线排图完 */
+// 给 agent 和 md 看的几条：现在走的、等定的、放弃的（新的在前）
+function threadBrief(ideas) {
+  const { nodes, roots } = threadTree(ideas);
+  const open = roots.filter(root => root.idea.state !== 'done').flatMap(root => [root, ...threadInside(root)]);
+  const ends = open.filter(node => node.end && node.idea.after !== undefined).sort((a, b) => a.i - b.i).map(node => node.idea);
+  return { questions: roots.filter(root => root.idea.state !== 'done').map(root => root.idea.name), on: ends.filter(idea => idea.state !== 'ask'), ask: ends.filter(idea => idea.state === 'ask'),
+    dropped: [...nodes.values()].map(node => node.idea).filter(idea => idea.state === 'dropped').sort((a, b) => (b.endAt ?? b.at) - (a.endAt ?? a.at)) };
+}
+// 一个模块里给人看的句子。数字、标记、版面算出来的都不算
+function moduleWords(content) {
+  const skip = new Set(['mark', 'src', 'unit', 'chart', 'wide', 'fit', 'graph', 'widths', 'focus', 'width', 'height', 'date', 'recommend']);
+  const walk = (value, key) => {
+    if (skip.has(key)) return [];
+    if (key === 'mermaid') return typeof value === 'string' ? [...value.matchAll(/[[({|>"]+([^[\](){}|"\n]+)[\])}|"]+/g)].map(hit => hit[1]) : [];
+    if (typeof value === 'string') return [value];
+    if (Array.isArray(value)) return value.flatMap(item => walk(item, ''));
+    return isObject(value) ? Object.entries(value).flatMap(([name, item]) => walk(item, name)) : [];
+  };
+  return walk(content, '').map(text => text.toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '').replace(/\d+/g, '0')).filter(Boolean);
+}
+// 旧句子按字数算，丢了几成。改几个字、改数字算还在；整句换掉才算丢
+function moduleLoss(before, after) {
+  const pairs = text => new Set(text.length < 2 ? [text] : Array.from({ length: text.length - 1 }, (_, i) => text.slice(i, i + 2)));
+  const old = moduleWords(before);
+  const now = moduleWords(after);
+  const whole = now.join('\n');
+  const sets = now.map(pairs);
+  const total = old.reduce((sum, text) => sum + text.length, 0);
+  if (total < 8) return 0;
+  const kept = old.filter(text => {
+    if (whole.includes(text)) return true;
+    const mine = pairs(text);
+    return sets.some(set => 2 * [...mine].filter(pair => set.has(pair)).length / (mine.size + set.size) >= 0.5);
+  }).reduce((sum, text) => sum + text.length, 0);
+  return 1 - kept / total;
+}
+const IDEA_LOSS = 0.6;
+const IDEA_RULE = '换想法时先用 thread 记下旧的那条和放弃的原因，别直接盖掉；还是同一个想法、只是更新或更正，就在模块上写 same: true。';
+
 function sheetContent(source) {
   moduleObject(source, '', ['zones', 'arrows', 'auto', 'inner']);
   const zones = moduleList(source, 'zones', 0, MAX_SHEET_ZONES, (zone, at) => {
@@ -2938,6 +3151,12 @@ function sheetContent(source) {
 function moduleBody(kind, source) {
   switch (kind) {
     case 'sheet': return sheetContent(source);
+    case 'thread': {
+      moduleObject(source, '', ['title', 'ideas', 'wide', 'fit', 'graph']);
+      const ideas = threadIdeas(source);
+      const wide = moduleWide(source) || 1834;
+      return { title: '思路线', ideas, wide, fit: { px: 48 }, graph: threadGraph(ideas, wide - WIDE_PAD) };
+    }
     case 'hero': {
       moduleObject(source, '', ['title', 'sub', 'kicker', 'date', 'stats', 'note', 'wide', 'fit']);
       const stats = source.stats === undefined ? undefined : moduleList(source, 'stats', 1, 3, (stat, at) => {
@@ -3144,7 +3363,7 @@ function wideHeight(kind, content) {
   const inner = wide - WIDE_PAD;
   const head = 28 + (content.kicker ? 34 : 0) + lh(fit.px) * moduleLines(content.title, fit.px, inner, true) + (content.sub ? 6 + 36 * moduleLines(content.sub, 28, inner) : 0) + 28;
   const foot = (content.note ? 20 + 32 * moduleLines(content.note, 24, inner) : 0) + 36;
-  if (kind === 'flow') return Math.ceil(head + content.graph.h + foot);
+  if (kind === 'flow' || kind === 'thread') return Math.ceil(head + content.graph.h + foot);
   const [at, name, text] = fit.big ? [[24, 32], [28, 36], [22, 32]] : [[16, 24], [18, 26], [15, 22]];
   const cell = inner / content.items.length - 28;
   const row = Math.max(...content.items.map(item => (item.at ? at[1] * moduleLines(item.at, at[0], cell, true) + 8 : 0) + name[1] * moduleLines(item.name, name[0], cell, true)
@@ -3519,9 +3738,14 @@ function moduleOrder(elements) {
   return { sheet, zones, docs: all.filter(doc => doc !== sheet).sort((a, b) => rank(a) - rank(b) || a.data.y - b.data.y || numericId(a.doc_id) - numericId(b.doc_id)) };
 }
 const sheetZonesText = data => (data.content?.zones ?? []).map((zone, i) => zone.title || `第 ${i + 1} 列`).join('、');
+const threadLine = ({ on, ask }) => `${on.length ? `现在走：${on.map(idea => idea.name).join('、')}；` : ''}${ask.length ? `等用户定：${ask.map(idea => idea.name).join('、')}；` : ''}`;
 function moduleSummary(data) {
   if (data.kind === 'sheet') return `[整张大图] ${data.content?.zones?.length ?? 0} 个分区：${sheetZonesText(data)}`;
   const label = MODULE_LABELS[data.kind] ?? '模块';
+  if (data.kind === 'thread') {
+    const { on, ask, dropped } = threadBrief(Array.isArray(data.content?.ideas) ? data.content.ideas : []);
+    return `[${label}] ${threadLine({ on, ask })}放弃过 ${dropped.length} 条`;
+  }
   return `[${label}] ${data.content?.title ?? ''}${data.content?.sub ? `；${data.content.sub}` : ''}`;
 }
 function moduleMarkdown({ doc_id, data }, lang = 'zh', { omitInternal = false } = {}) {
@@ -3539,7 +3763,7 @@ function moduleMarkdown({ doc_id, data }, lang = 'zh', { omitInternal = false } 
   const table = (head, rows) => ['', `| ${head.map(mdCell).join(' | ')} |`, `| ${head.map(() => '---').join(' | ')} |`,
     ...rows.map(row => `| ${row.map(mdCell).join(' | ')} |`)];
   const keyTag = omitInternal ? '' : ` key${en ? ': ' : '：'}\`${data.key}\``;
-  const out = [`### [${labels[data.kind] ?? (en ? 'Module' : '模块')}] ${t(c.title)}`, '', `[${doc_id}]${keyTag}${codeSuffix(data)}`];
+  const out = [data.kind === 'thread' ? `### [${labels.thread}]` : `### [${labels[data.kind] ?? (en ? 'Module' : '模块')}] ${t(c.title)}`, '', `[${doc_id}]${keyTag}${codeSuffix(data)}`];
   const above = [c.kicker, c.date].filter(Boolean).map(t).join(' · ');
   if (above) out.push('', above);
   if (c.sub) out.push('', t(c.sub));
@@ -3589,6 +3813,19 @@ function moduleMarkdown({ doc_id, data }, lang = 'zh', { omitInternal = false } 
       }
       out.push('', '```mermaid', ...linesOf(c.mermaid).filter(line => line.trim() && !line.trim().startsWith('```')), '```');
       break;
+    case 'thread': {
+      const walk = (node, depth) => {
+        const { idea } = node;
+        const state = depth ? (en ? { on: node.end ? 'Now: ' : '', ask: 'Waiting for you: ', dropped: 'Dropped: ' } : { on: node.end ? '现在：' : '', ask: '等你定：', dropped: '放弃：' })[idea.state] : '';
+        list.push(`${'  '.repeat(depth)}- ${state}${t(idea.name)}${idea.why ? `${en ? ' — ' : '（'}${t(idea.why)}${en ? '' : '）'}` : ''}`);
+        node.kids.forEach(kid => walk(kid, depth + 1));
+      };
+      const roots = threadTree(Array.isArray(c.ideas) ? c.ideas : []).roots;
+      roots.filter(root => root.idea.state !== 'done').forEach(root => walk(root, 0));
+      const done = roots.filter(root => root.idea.state === 'done');
+      if (done.length) list.push(en ? `- Settled: ${done.map(root => t(root.idea.name)).join(', ')}` : `- 已经定完的问题：${done.map(root => t(root.idea.name)).join('、')}`);
+      break;
+    }
     default:
   }
   if (list.length) out.push('', ...list);
@@ -4442,6 +4679,7 @@ function createBoardBackend(host, options = {}) {
         session TEXT PRIMARY KEY, board TEXT, agent TEXT, at INTEGER NOT NULL)` });
       await library({ op: 'db.exec', dbPath: CHOICE_DB, sql: `CREATE TABLE IF NOT EXISTS bot_project (
         home TEXT NOT NULL, project TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (home, project))` });
+      await library({ op: 'db.exec', dbPath: CHOICE_DB, sql: 'CREATE TABLE IF NOT EXISTS task_recall (session TEXT PRIMARY KEY, at INTEGER NOT NULL)' });
     })().catch(error => { choicesReady = null; throw error; });
     return choicesReady;
   }
@@ -4478,6 +4716,44 @@ function createBoardBackend(host, options = {}) {
     });
     choiceTail = run.catch(() => {});
     return run;
+  }
+
+  // 0.22.0 上下文压缩过的任务：说明书和之前的思路都从 agent 眼前消失了，下次碰白板先还给它。没用过白板的不记
+  const recalls = new Map(); // 会话 -> 要不要提醒
+  async function noteCompaction(session) {
+    if (typeof session !== 'string' || !session || !(await taskState({ session_id: session })).agent) return false;
+    recalls.set(session, true);
+    await library({ op: 'db.exec', dbPath: CHOICE_DB, sql: 'INSERT OR REPLACE INTO task_recall (session, at) VALUES (?, ?)', params: [session, Date.now()] });
+    return true;
+  }
+  async function recallDue(session) {
+    if (!recalls.has(session)) {
+      await openChoices();
+      const [row] = await query({ dbPath: CHOICE_DB }, 'SELECT 1 AS hit FROM task_recall WHERE session = ?', [session]);
+      if (!recalls.has(session)) recalls.set(session, Boolean(row));
+    }
+    return recalls.get(session);
+  }
+  async function recallDone(session) {
+    recalls.set(session, false);
+    await library({ op: 'db.exec', dbPath: CHOICE_DB, sql: 'DELETE FROM task_recall WHERE session = ?', params: [session] }).catch(() => {});
+  }
+  async function recallOf(context) {
+    const board = getBoard(await keyOf(context));
+    return serial(board, async () => {
+      await init(board);
+      const thread = await threadView(board, 5);
+      const { open } = await commentCounts(board);
+      return { rules: RECALL_RULES, ...(thread ? { thread } : {}), openComments: open };
+    });
+  }
+  async function threadView(board, drops) {
+    const [row] = await query(board, `SELECT data FROM board_docs WHERE collection = 'elements'
+      AND json_extract(data, '$.type') = 'module' AND json_extract(data, '$.key') = ?`, [THREAD_KEY]);
+    if (!row) return null;
+    const { questions, on, ask, dropped } = threadBrief(JSON.parse(row.data).content.ideas);
+    const slim = idea => ({ key: idea.key, name: idea.name, ...(idea.why ? { why: idea.why } : {}) });
+    return { questions, on: on.map(slim), ask: ask.map(slim), dropped: dropped.slice(0, drops).map(slim), droppedTotal: dropped.length };
   }
 
   // 用户允许这位伙伴写哪些项目。按伙伴记，不按对话：点过一次，他换个对话也能写
@@ -6390,6 +6666,9 @@ function createBoardBackend(host, options = {}) {
           if (actor === 'agent' && current.data.type === 'module' && current.data.kind === 'sheet' && !allowModule) {
             return reject('INVALID_WRITE', index, 'doc_id', '整张大图的框不能单独删；要删模块用 board_draw 的 remove', write, original.get(key));
           }
+          if (actor === 'agent' && current.data.type === 'module' && !allowModule) {
+            return reject('INVALID_WRITE', index, 'doc_id', '删模块用 board_draw 的 remove，说清是换了想法还是只收拾一下', write, original.get(key));
+          }
           if (actor === 'agent' && current.data.type === 'sticker') {
             return reject('INVALID_WRITE', index, 'doc_id', STICKER_HINT, write, original.get(key));
           }
@@ -7479,14 +7758,16 @@ function createBoardBackend(host, options = {}) {
   // 0.15.0：所有模块排在一张横着的大图里（docs/39-sheet.md）。agent 只说内容和放哪个分区，位置大小都在这里算
   async function drawModules(board, args, callId) {
     const bad = (field, expected) => argFailure('INVALID_DRAW', field, expected);
-    const problem = argProblem(args, ['sheet', 'modules', 'remove', 'dryRun', 'session_context'], [
+    const problem = argProblem(args, ['sheet', 'modules', 'remove', 'thread', 'dryRun', 'session_context'], [
       ['sheet', isObject, '{ zones: [{ key, title, tone? }], arrows? }'],
       ['modules', value => Array.isArray(value) && value.length >= 1 && value.length <= MAX_MODULE_BATCH, `1–${MAX_MODULE_BATCH} 个模块的数组：[{ key, kind, title, … }]`],
-      ['remove', value => Array.isArray(value) && value.length >= 1 && value.length <= MAX_COLUMN_MODULES && value.every(isModuleKey), '要删的模块 key 的数组'],
+      ['remove', value => Array.isArray(value) && value.length >= 1 && value.length <= MAX_COLUMN_MODULES
+        && value.every(item => isModuleKey(isObject(item) ? item.key : item) && (!isObject(item) || (keysFit(item, ['key', 'same']) && [undefined, true].includes(item.same)))), '要删的模块 key 的数组；只是收拾、想法没变的写 { key, same: true }'],
+      ['thread', value => Array.isArray(value) && value.length >= 1 && value.length <= MAX_IDEA_BATCH, `1–${MAX_IDEA_BATCH} 条想法的数组：[{ key, name, after?, state?, why?, covers? }]`],
       ['dryRun', value => typeof value === 'boolean', 'true 或 false'],
     ]);
     if (problem) return bad(problem.field, has(args, 'modules') && /没有这个参数/.test(problem.expected)
-      ? `用 modules 时只认 sheet、modules、remove、dryRun；位置和颜色由插件定` : problem.expected);
+      ? `用 modules 时只认 sheet、modules、remove、thread、dryRun；位置和颜色由插件定` : problem.expected);
     const { seq } = await stats(board);
     const { elements } = await snapshot(board, seq);
     const all = elements.filter(({ data }) => data.type === 'module' && Number.isFinite(data.x) && Number.isFinite(data.y));
@@ -7494,11 +7775,14 @@ function createBoardBackend(host, options = {}) {
     const docs = all.filter(doc => doc.data.kind !== 'sheet');
     const byKey = new Map();
     for (const doc of docs) if (!byKey.has(doc.data.key)) byKey.set(doc.data.key, doc);
-    const known = () => docs.length ? `板上有：${[...byKey.keys()].slice(0, 20).join('、')}` : '板上还没有模块';
+    const names = () => [...byKey.keys()].filter(key => key !== THREAD_KEY);
+    const known = () => names().length ? `板上有：${names().slice(0, 20).join('、')}` : '板上还没有模块';
 
     // ---- 要删的
-    const removed = new Set(args.remove ?? []);
-    for (const [i, key] of (args.remove ?? []).entries()) {
+    const removed = new Set((args.remove ?? []).map(item => isObject(item) ? item.key : item));
+    const tidied = new Set((args.remove ?? []).filter(isObject).filter(item => item.same).map(item => item.key));
+    for (const [i, key] of [...removed].entries()) {
+      if (key === THREAD_KEY) return bad(`remove[${i}]`, '思路线不能删；问题定完了，把那个问题的 state 改成 done 就收起来');
       if (!byKey.has(key)) return bad(`remove[${i}]`, `没有叫「${key}」的模块；${known()}`);
     }
     const lockedIds = [...removed].map(key => byKey.get(key)).filter(doc => doc.data.locked === true).map(doc => doc.doc_id);
@@ -7510,14 +7794,15 @@ function createBoardBackend(host, options = {}) {
     for (const [i, raw] of (args.modules ?? []).entries()) {
       const at = `modules[${i}]`;
       if (!isObject(raw)) return bad(at, '要是对象：{ key, kind, title, … }');
-      const { key, kind, after, zone, wide, codeRef, ...source } = raw;
-      if (!isModuleKey(key) || key === SHEET_KEY) return bad(`${at}.key`, `必填，${MODULE_KEY_HINT}`);
+      const { key, kind, after, zone, wide, codeRef, same: kept, ...source } = raw;
+      if (!isModuleKey(key) || key === SHEET_KEY || key === THREAD_KEY) return bad(`${at}.key`, `必填，${MODULE_KEY_HINT}`);
       if (seen.has(key)) return bad(`${at}.key`, `「${key}」在这次里重复了`);
       if (removed.has(key)) return bad(`${at}.key`, `「${key}」同时在 remove 里`);
       seen.add(key);
       if (has(raw, 'after') && (typeof after !== 'string' || after === key || removed.has(after))) return bad(`${at}.after`, '要是另一个模块的 key，表示放在它后面');
       if (has(raw, 'zone') && !isModuleKey(zone)) return bad(`${at}.zone`, '分区的 key');
       if (has(raw, 'codeRef') && !isCodeRef(codeRef)) return bad(`${at}.codeRef`, '相对路径，可带行号，如 src/a.js:12 或 src/a.js:12-30');
+      if (has(raw, 'same') && typeof kept !== 'boolean') return bad(`${at}.same`, 'true：还是同一个想法，只是更新、更正或写短；换了想法就在 thread 里记');
       const doc = byKey.get(key);
       // 只给 key 加 zone 或 after：只挪，不改内容
       if (kind === undefined && !Object.keys(source).length && !has(raw, 'wide') && !has(raw, 'codeRef')) {
@@ -7527,6 +7812,7 @@ function createBoardBackend(host, options = {}) {
         continue;
       }
       if (kind === 'sheet') return bad(`${at}.kind`, '整张大图用外层的 sheet 定，不放在 modules 里');
+      if (kind === 'thread') return bad(`${at}.kind`, '思路线用外层的 thread 记，不放在 modules 里');
       if (has(raw, 'wide') && typeof wide !== 'boolean') return bad(`${at}.wide`, 'true 或 false');
       if (wide === true && !WIDE_KINDS.includes(kind)) return bad(`${at}.wide`, `只有 ${WIDE_KINDS.join('、')} 能横着占一整条`);
       // 板内图片的像素自己量，不用 agent 报
@@ -7541,8 +7827,12 @@ function createBoardBackend(host, options = {}) {
       const across = WIDE_KINDS.includes(kind) && (wide ?? (doc?.data.kind === kind && Boolean(doc.data.content?.wide)));
       // 横着排的流程图能不能放下，后面按整张图的宽再查；这里按竖排查会误拒
       if (!checked.ok && !(across && checked.field === 'mermaid')) return bad(`${at}.${checked.field}`, checked.expected);
-      wanted.push({ at, key, kind, after, zone, codeRef, source, content: checked.content, wide: across });
+      wanted.push({ at, key, kind, after, zone, codeRef, source, content: checked.content, wide: across, same: kept === true });
     }
+
+    // ---- 思路线：换掉大半旧内容、删掉模块，要先说是更新还是换了想法
+    const trail = await threadUpdate(board, args.thread ?? [], { byKey, wanted, removed, tidied, bad });
+    if (trail.fail) return trail.fail;
 
     // ---- 分区
     // 纸被用户删掉了、模块还在：分区和标题从改动记录里找回最后那张纸的；对不上才按各模块的 zone 和左右位置认
@@ -7633,6 +7923,14 @@ function createBoardBackend(host, options = {}) {
     }
     const total = list.length + aside.length;
     if (total > MAX_COLUMN_MODULES) return limitFailure('BATCH_TOO_LARGE', total, MAX_COLUMN_MODULES);
+    if (trail.ideas) {
+      let entry = list.find(item => item.key === THREAD_KEY);
+      if (!entry) list.push(entry = { key: THREAD_KEY, kind: 'thread', doc: byKey.get(THREAD_KEY) ?? null, zone: null, wide: true, locked: false, x: 0, y: 0 });
+      entry.source = { ideas: trail.ideas };
+      changed.set(THREAD_KEY, { at: 'thread', key: THREAD_KEY, kind: 'thread' });
+    }
+    // 思路线永远在最下面
+    list.sort((a, b) => (a.kind === 'thread') - (b.kind === 'thread'));
     const cells = () => list.filter(item => !isHead(item) && !item.wide);
     if (!auto) {
       const lost = cells().filter(item => !zones.some(zone => zone.key === item.zone)).map(item => item.key);
@@ -7843,7 +8141,8 @@ function createBoardBackend(host, options = {}) {
       const missed = steps.filter((step, i) => i < reached && !step.mark).map(step => step.name);
       if (missed.length) warnings.push(`「${item.key}」里「${missed.join('、')}」没标状态，会显示成还没到；做完的标 mark: "ok"`);
     }
-    if (total > 16) warnings.push(`图里有 ${total} 个模块，太满了；过时的删掉，或收成一行放进时间线`);
+    if (total - (list.some(item => item.kind === 'thread') ? 1 : 0) > 16) warnings.push(`图里有 ${total} 个模块，太满了；过时的记进思路线再删掉，或收成一行放进时间线`);
+    for (const key of trail.doubtful) warnings.push(`「${key}」写了 same: true，可旧内容几乎全换了；要是换了想法，补一条 thread 记下旧的和原因`);
     const edge = boxes.length ? boxes.reduce((sum, box) => ({ x: Math.min(sum.x, box.x), y: Math.min(sum.y, box.y),
       r: Math.max(sum.r, box.x + box.w), b: Math.max(sum.b, box.y + box.h) }), { x: Infinity, y: Infinity, r: -Infinity, b: -Infinity }) : null;
     const box = edge && { x: edge.x, y: edge.y, w: edge.r - edge.x, h: edge.b - edge.y };
@@ -7851,7 +8150,7 @@ function createBoardBackend(host, options = {}) {
     const sorted = plan.items.map((item, i) => ({ item, i })).sort((a, b) => rank(a.item) - rank(b.item) || a.item.y - b.item.y || a.i - b.i).map(({ item }) => item);
     const extra = { order: sorted.map(item => item.key), moved, sheet: { id: paperId, w: plan.w, h: plan.h,
       zones: plan.content.zones.map(zone => ({ key: zone.key, ...(zone.title ? { title: zone.title } : {}), modules: inZone(zone.key).map(item => item.key) })) },
-    ...(box ? { box } : {}), ...(warnings.length ? { warnings } : {}) };
+    ...(box ? { box } : {}), ...(warnings.length ? { warnings } : {}), ...(trail.view ? { thread: trail.view } : {}) };
     if (args.dryRun) return { ok: true, dryRun: true, ...extra, planned: sorted.map(({ key, x, y, w, h }) => ({ key, x, y, w, h })) };
     if (!writes.length) return { ok: true, seq, ids, unchanged: true, ...extra };
     const claim = box ? await allocProgressClaim(board, callId, seq) : null;
@@ -7861,9 +8160,168 @@ function createBoardBackend(host, options = {}) {
     return saved.files ? { files: saved.files.then(attach) } : attach(saved);
   }
 
+  // 页面翻旧版、看一条想法当时的内容（只读）
+  async function pageHistory(board, args) {
+    if (!isModuleKey(args.key)) return argFailure('INVALID_READ', 'key', MODULE_KEY_HINT);
+    const shape = data => { const { wide: _w, fit: _f, graph: _g, widths: _s, ...content } = data.content ?? {}; return canonicalStringify([data.kind, content]); };
+    if (args.action === 'versions') {
+      const rows = await query(board, `SELECT seq, committedAt, actor, data FROM board_changes WHERE collection = 'elements' AND data IS NOT NULL
+        AND json_extract(data, '$.type') = 'module' AND json_extract(data, '$.key') = ? ORDER BY seq DESC LIMIT 1000`, [args.key]);
+      const versions = [];
+      let last;
+      for (const row of rows.reverse()) { // 只挪位置、只换宽窄的不算一版
+        const data = JSON.parse(row.data);
+        const now = shape(data);
+        if (now === last) continue;
+        last = now;
+        versions.push({ seq: row.seq, at: row.committedAt, actor: row.actor, kind: data.kind, title: data.content?.title ?? '' });
+      }
+      return { ok: true, versions: versions.slice(-200) };
+    }
+    if (args.action === 'version') {
+      if (!posInt(args.seq)) return argFailure('INVALID_READ', 'seq', '正整数，取 versions 里的值');
+      const [row] = await query(board, `SELECT seq, committedAt, data FROM board_changes WHERE seq = ? AND collection = 'elements' AND data IS NOT NULL
+        AND json_extract(data, '$.type') = 'module' AND json_extract(data, '$.key') = ?`, [args.seq, args.key]);
+      if (!row) return failure('NOT_FOUND');
+      const { kind, content } = JSON.parse(row.data);
+      return { ok: true, seq: row.seq, at: row.committedAt, data: { kind, content } };
+    }
+    if (args.action !== 'idea') return argFailure('INVALID_READ', 'action', '只认 versions、version、idea');
+    const live = await query(board, `SELECT data FROM board_docs WHERE collection = 'elements' AND json_extract(data, '$.type') = 'module'`);
+    const modules = live.map(row => JSON.parse(row.data));
+    const ideas = modules.find(data => data.key === THREAD_KEY)?.content?.ideas ?? [];
+    const { nodes } = threadTree(ideas);
+    const node = nodes.get(args.key);
+    if (!node) return failure('NOT_FOUND');
+    const inside = threadInside(node);
+    const path = [];
+    for (let at = nodes.get(node.idea.after); at; at = nodes.get(at.idea.after)) path.unshift(at.idea.name);
+    // 放弃的：连同它下面一起放弃的旧内容；还在走的：只给它自己的
+    const refs = [];
+    for (const { idea } of node.live ? [node] : [node, ...inside]) {
+      for (const ref of idea.refs ?? []) {
+        if (refs.length >= 12) break;
+        const [row] = await query(board, "SELECT committedAt, data FROM board_changes WHERE seq = ? AND collection = 'elements' AND doc_id = ? AND data IS NOT NULL", [ref.seq, ref.id]);
+        const data = row ? JSON.parse(row.data) : null;
+        if (data?.type === 'module') refs.push({ key: ref.key, seq: ref.seq, at: row.committedAt, kind: data.kind, content: data.content });
+      }
+    }
+    const { key, name, state, why, at, endAt } = node.idea;
+    return { ok: true, idea: { key, name, state, at, ...(why ? { why } : {}), ...(endAt ? { endAt } : {}) }, path,
+      inside: node.live ? [] : inside.map(({ idea }) => ({ key: idea.key, name: idea.name, ...(idea.why ? { why: idea.why } : {}) })),
+      refs, live: (node.idea.covers ?? []).filter(item => modules.some(data => data.key === item)) };
+  }
+
+  // 记想法。返回 { ideas }（有变化才有）、{ view }（给回话用）、{ doubtful }（说没换想法、其实几乎全换了的）
+  async function threadUpdate(board, entries, { byKey, wanted, removed, tidied, bad }) {
+    const doc = byKey.get(THREAD_KEY);
+    let before = doc?.data.content?.ideas ?? null;
+    if (!before && entries.length) { // 用户删掉过：接着原来那条记，不从头来
+      const [row] = await query(board, `SELECT data FROM board_changes WHERE collection = 'elements' AND data IS NOT NULL
+        AND json_extract(data, '$.type') = 'module' AND json_extract(data, '$.key') = ? ORDER BY seq DESC LIMIT 1`, [THREAD_KEY]);
+      const last = row ? moduleContent('thread', JSON.parse(row.data).content) : null;
+      if (last?.ok) before = last.content.ideas;
+    }
+    // 这次被换掉大半的、被删掉的
+    const swapped = new Map();
+    const doubtful = [];
+    for (const item of wanted) {
+      const old = item.move ? null : byKey.get(item.key);
+      if (!old) continue;
+      const loss = moduleLoss(old.data.content, item.content ?? item.source);
+      if (loss < IDEA_LOSS) continue;
+      if (item.same) { if (loss >= 0.85) doubtful.push(item.key); } else swapped.set(item.key, `${item.at}.same`);
+    }
+    for (const key of removed) if (!tidied.has(key)) swapped.set(key, 'remove');
+    const named = new Set(entries.flatMap(entry => isObject(entry) && Array.isArray(entry.covers) ? entry.covers : []));
+    const silent = [...swapped.keys()].filter(key => !named.has(key));
+
+    const now = Date.now();
+    const ideas = new Map((before ?? []).map(idea => [idea.key, { ...idea }]));
+    const touched = new Set();
+    for (const [i, entry] of entries.entries()) {
+      const at = `thread[${i}]`;
+      if (!isObject(entry)) return { fail: bad(at, '要是对象：{ key, name, after?, state?, why?, covers? }') };
+      const extra = Object.keys(entry).find(key => !['key', 'name', 'after', 'state', 'why', 'covers'].includes(key));
+      if (extra !== undefined) return { fail: bad(`${at}.${extra.slice(0, 40)}`, '没有这个字段；可用：key、name、after、state、why、covers') };
+      if (!isModuleKey(entry.key) || entry.key === THREAD_KEY) return { fail: bad(`${at}.key`, `必填，${MODULE_KEY_HINT}`) };
+      if (touched.has(entry.key)) return { fail: bad(`${at}.key`, `「${entry.key}」在这次里重复了`) };
+      touched.add(entry.key);
+      if (entry.covers !== undefined && !(Array.isArray(entry.covers) && entry.covers.length >= 1 && entry.covers.length <= 20 && entry.covers.every(isModuleKey))) return { fail: bad(`${at}.covers`, '1–20 个模块 key 的数组') };
+      const stray = (entry.covers ?? []).find(key => key === THREAD_KEY || !(byKey.has(key) || wanted.some(item => item.key === key)));
+      if (stray !== undefined) return { fail: bad(`${at}.covers`, `没有叫「${stray}」的模块`) };
+      const old = ideas.get(entry.key);
+      if (!old && entry.after !== undefined && !ideas.has(entry.after)) {
+        return { fail: bad(`${at}.after`, `没有叫「${String(entry.after).slice(0, 40)}」的想法（这次新加的要写在前面）${ideas.size ? `；有：${[...ideas.keys()].slice(-20).join('、')}` : ''}`) };
+      }
+      if (old && entry.after !== undefined && entry.after !== old.after) return { fail: bad(`${at}.after`, '从哪来的不能改；另开一条') };
+      const state = entry.state ?? old?.state ?? 'on';
+      const idea = { ...(old ?? { key: entry.key, ...(entry.after === undefined ? {} : { after: entry.after }), at: now }), state };
+      for (const field of ['name', 'why']) if (entry[field] !== undefined) idea[field] = entry[field];
+      // 换了状态，原来那句说明就不作数了
+      if (old && old.state !== state && entry.why === undefined) delete idea.why;
+      if (state === 'dropped' && old?.state !== 'dropped') idea.endAt = now;
+      if (state !== 'dropped') delete idea.endAt;
+      if (entry.covers) idea.covers = [...new Set(entry.covers)];
+      ideas.set(entry.key, idea);
+    }
+    if (silent.length) {
+      return { fail: { ...failure('IDEA_CHANGE_UNDECLARED'), field: swapped.get(silent[0]), keys: silent,
+        expected: `「${silent.slice(0, 8).join('、')}」的旧内容大半没了。换了想法：在 thread 里记一条，如 { key: "old-plan", name: "旧想法的短名", after: "它从哪来", state: "dropped", why: "为什么不要了", covers: ["${silent[0]}"] }；`
+          + `还是同一个想法、只是更新或更正：${swapped.get(silent[0]) === 'remove' ? `写 { key: "${silent[0]}", same: true }` : '在模块上写 same: true'}` } };
+    }
+    // 旧内容记到想法上：放弃的记它自己那几块；模块换给了别的想法，原来那条也留住当时的样子
+    const past = new Map();
+    const refOf = async key => {
+      const target = byKey.get(key);
+      if (!target) return null;
+      if (!past.has(key)) {
+        const [row] = await query(board, "SELECT MAX(seq) AS seq FROM board_changes WHERE collection = 'elements' AND doc_id = ?", [target.doc_id]);
+        past.set(key, { key, id: target.doc_id, seq: Number(row.seq) });
+      }
+      return past.get(key);
+    };
+    for (const idea of ideas.values()) {
+      const given = touched.has(idea.key) ? entries.find(entry => entry.key === idea.key) : null;
+      const leaving = (idea.covers ?? []).filter(key => idea.state === 'dropped' || removed.has(key) || (swapped.has(key) && !given?.covers?.includes(key)));
+      if (!leaving.length) continue;
+      const refs = (idea.refs ?? []).filter(ref => !leaving.includes(ref.key));
+      for (const key of leaving) { const ref = await refOf(key); if (ref) refs.push(ref); }
+      if (refs.length) idea.refs = refs.slice(-20);
+      idea.covers = idea.covers.filter(key => !leaving.includes(key));
+      if (!idea.covers.length) delete idea.covers;
+    }
+    // 太多了：最早放弃、下面没有别的想法的先丢（改动记录里还在）
+    while (ideas.size > MAX_IDEAS) {
+      const parents = new Set([...ideas.values()].map(idea => idea.after));
+      const oldest = [...ideas.values()].find(idea => idea.state === 'dropped' && !parents.has(idea.key));
+      if (!oldest) return { fail: bad('thread', `最多 ${MAX_IDEAS} 条；先把不走的标成 dropped`) };
+      ideas.delete(oldest.key);
+    }
+    const next = [...ideas.values()];
+    if (!next.length) return { doubtful };
+    if (entries.length) {
+      const checked = moduleContent('thread', { ideas: next });
+      if (!checked.ok) {
+        const hit = /^ideas\[(\d+)\]\.?(.*)$/.exec(checked.field);
+        const index = hit ? entries.findIndex(entry => entry.key === next[Number(hit[1])]?.key) : -1;
+        return { fail: bad(index < 0 ? 'thread' : `thread[${index}]${hit[2] ? `.${hit[2]}` : ''}`, checked.expected) };
+      }
+      const { roots, nodes } = threadTree(next);
+      const open = roots.filter(root => root.idea.state !== 'done');
+      if (open.length > MAX_IDEA_ROOTS) return { fail: bad('thread', `同时开着的问题最多 ${MAX_IDEA_ROOTS} 个；定完的把 state 改成 done：${open.map(root => root.idea.key).join('、')}`) };
+      const ends = [...nodes.values()].filter(node => node.end && open.some(root => root === node || threadInside(root).includes(node)));
+      if (ends.length > MAX_IDEA_ENDS) return { fail: bad('thread', `同时在走的最多 ${MAX_IDEA_ENDS} 条，现在 ${ends.length} 条；不走的标成 dropped 并写原因：${ends.map(node => node.idea.key).join('、')}`) };
+    }
+    const { on, ask, dropped } = threadBrief(next);
+    const view = { on: on.map(idea => ({ key: idea.key, name: idea.name })), ask: ask.map(idea => ({ key: idea.key, name: idea.name })), dropped: dropped.length };
+    const differs = canonicalStringify(before ?? null) !== canonicalStringify(next);
+    return { doubtful, view, ...(differs && (doc || entries.length) ? { ideas: next } : {}) };
+  }
+
   // N51 + N52：Mermaid 或一组块 → 排好、找空位、一次写上板（docs/14-M4-spec.md 第 4 节）
   async function draw(board, args, callId, session) {
-    if (has(args, 'modules') || has(args, 'remove') || has(args, 'sheet')) return drawModules(board, args, callId);
+    if (has(args, 'modules') || has(args, 'remove') || has(args, 'sheet') || has(args, 'thread')) return drawModules(board, args, callId);
     const bad = detail => ({ ok: false, errorCode: 'INVALID_DRAW', detail });
     if (!keysFit(args, ['mermaid', 'blocks', 'arrows', 'layout', 'direction', 'place', 'target', 'x', 'y', 'title', 'codeRefs',
       'dryRun', 'session_context'])) return bad('有不认识的参数');
@@ -11765,8 +12223,18 @@ function createBoardBackend(host, options = {}) {
     const { args, context, task, kind, mark, lost, page } = selected;
     // 放图读的是伙伴自己文件夹里的图，存进白板，和用哪块板无关
     if (tool === 'board_import_image' && context.board_away) args.session_context = task;
-    const result = await runTool({ tool, args, context, session, callId, where: kind ? whereOf(task, kind) : '任务白板' });
+    const recall = kind && !page && !task.board_fixed && (M11_AGENT_WRITE_TOOLS.has(tool) || ['board_open', 'board_read'].includes(tool))
+      && await recallDue(session).catch(() => false) ? await recallOf(context).catch(() => null) : null;
+    if (recall && M11_AGENT_WRITE_TOOLS.has(tool)) {
+      await recallDone(session);
+      return { ok: false, errorCode: 'CONTEXT_COMPACTED', where: whereOf(task, kind), recall };
+    }
+    let result = await runTool({ tool, args, context, session, callId, where: kind ? whereOf(task, kind) : '任务白板' });
     if (!kind || !isObject(result) || result.ok === false) return result;
+    if (recall) {
+      await recallDone(session);
+      result = { ...result, recall };
+    }
     // 真的读写成了才算 agent 在用这块。内容已经落板，这里记不上也不能报失败
     const used = { agent: kind, ...(lost ? { board: kind } : {}) };
     if (mark) await changeTaskState(context, used).catch(() => taskStates.set(context.session_id, { ...taskStates.get(context.session_id), ...used }));
@@ -11787,6 +12255,7 @@ function createBoardBackend(host, options = {}) {
     return !page && WHERE_TOOLS.has(tool) ? { ...result, where: named.where } : result;
   }
 
+  const threadPart = async board => { const thread = await threadView(board, 3); return thread ? { thread } : {}; };
   async function runTool({ tool, args, context, session, callId, where }) {
     if (tool === 'board_page_share' && args.action !== 'text') {
       // 名单和发送只在 Cindy 自己的页面里有；Codex、Antigravity 里只能复制
@@ -11874,10 +12343,13 @@ function createBoardBackend(host, options = {}) {
           // 0.11.1：已开续做的板顶层带 claimable（本会话现在能 claim 的事项）；旧板不带，输出不变
           const extras = await m11HandoffExtras(board, context);
           return { ok: true, boardKey: key, ...await stats(board), openComments: (await commentCounts(board)).open,
-            progressHealth: await readProgressHealth(board), ...(extras ? m11ClaimableOut(extras.claimable) : {}) };
+            progressHealth: await readProgressHealth(board), ...await threadPart(board), ...(extras ? m11ClaimableOut(extras.claimable) : {}) };
         }
         case 'board_read':
-          if (args.op === 'handoff') return readHandoff(board, args, 0, await m11HandoffExtras(board, context));
+          if (args.op === 'handoff') {
+            const summary = await readHandoff(board, args, 0, await m11HandoffExtras(board, context));
+            return summary.ok ? { ...summary, ...await threadPart(board) } : summary;
+          }
           return read(board, args, session, actorIdFor(context));
         case 'board_read_image':
           return readImages(board, args);
@@ -11889,6 +12361,8 @@ function createBoardBackend(host, options = {}) {
           return draw(board, args, callId, session);
         case 'board_progress':
           return updateProgress(board, args, callId, session);
+        case 'board_page_history':
+          return pageHistory(board, args);
         case 'board_page_share':
           return shareText(board, args, where);
         case 'board_page_commit':
@@ -12265,7 +12739,7 @@ function createBoardBackend(host, options = {}) {
     });
   }
 
-  return { handle, externalOp };
+  return { handle, externalOp, noteCompaction };
 }
 
 // 0.12.1 手册自动发现：只放在文字摘要里（结构化结果与字节预算不变）。只说去哪读、读哪页，不假装 agent 已经读过
@@ -12316,11 +12790,32 @@ function projectRefusalText({ errorCode, project, where }) {
   }
 }
 
+// 压缩后还给 agent 的几条规矩
+const RECALL_RULES = [
+  '白板是用户看的当前结论、进度和思路。聊天里定了新结论、换了方向、有了进展，就更新白板，不要只在聊天里说。',
+  IDEA_RULE,
+  '改之前先 board_read 看清现在的板；只改变了的那一块，用同一个 key；不重画，也不在旁边另放一份。',
+  `写法记不准就重读手册：${MANUAL_ENTRY} 和 path "board/references/modules.md"。`,
+];
+const FREE_RULE = '换了想法别只在原处盖掉：用 board_draw 的 thread 记下旧的那条和放弃的原因。';
+const threadNow = view => (view && (view.on.length || view.ask.length) ? `思路线：${threadLine(view)}放弃过 ${view.dropped} 条。` : '');
+const ideaList = ideas => ideas.map(idea => `${idea.name}${idea.why ? `（${idea.why}）` : ''}`).join('、');
+function threadText(thread) {
+  if (!thread) return '';
+  const { questions = [], on, ask, dropped } = thread;
+  return `思路线：${questions.length ? `问题：${questions.join('、')}；` : ''}${on.length ? `现在走：${ideaList(on)}；` : ''}${ask.length ? `等用户定：${ideaList(ask)}；` : ''}`
+    + (Array.isArray(dropped) && dropped.length ? `最近放弃：${ideaList(dropped)}；` : '') + '要接着这些想，别把放弃过的当新想法再提。';
+}
+const recallText = recall => `这个任务压缩过上下文，先看这份提要。规矩：${recall.rules.map((rule, i) => `${i + 1}. ${rule}`).join('')}${threadText(recall.thread)}`
+  + (recall.openComments ? `还有 ${recall.openComments} 条评论没解决。` : '');
+
 function resultText(tool, result) {
   if (result.errorCode === 'VERSION_CONFLICT') return '版本冲突，整批未写入。请用返回的最新版本核对改动。';
   const refused = projectRefusalText(result);
   if (refused) return refused;
   if (result.errorCode === 'PROJECT_UNCONFIRMED') return '一时核对不了这个项目的文件夹，没有打开也没有写入：这个项目以前可能有白板，先不给空的。过几秒再试；一直这样就请用户重启 Cindy，这期间可以用 board_open({ board: "chat" }) 写在这个对话的白板上。';
+  if (result.errorCode === 'CONTEXT_COMPACTED') return `这次先没有写。${recallText(result.recall)}先核对刚才要写的和现在的板、现在的思路对不对得上，再写一次就会写进去。`;
+  if (result.errorCode === 'IDEA_CHANGE_UNDECLARED') return `没有写入。${result.expected}。细则见手册 board/references/modules.md 的「Idea trail」。`;
   if (result.errorCode === 'PROJECT_BOARD_REQUIRED') return '项目进度和接手只放在项目的白板上，现在这块只在这个对话，没有写入。先调 board_open({ board: "project" }) 换过去再做；用户的页面会跟着换。';
   if (result.errorCode === 'BOARD_SWITCHED') return `用户刚把白板换到「${result.where}」，这次没有写入。先调 board_open 或 board_read 看清这块板再写；要写回原来那块，用 board_open 换回去。`;
   if (result.errorCode === 'TASK_CONTEXT_CHANGED') return '当前任务已切换，请在目标任务重新打开白板。';
@@ -12364,7 +12859,7 @@ function resultText(tool, result) {
       if (Array.isArray(result.items)) return `接手列表 ${result.items.length} 项。`;
       return result.grant ? `已允许，${result.grant.remainingSec} 秒内有效，只能用一次。` : '已撤销允许。';
     case 'board_open':
-      return `白板已就绪，有 ${result.elementCount} 个元素，当前改动编号 ${result.seq}。` + whichBoardText(result) + staleProgressText(result) + claimableText(result) + MANUAL_FIRST_HINT;
+      return `白板已就绪，有 ${result.elementCount} 个元素，当前改动编号 ${result.seq}。` + whichBoardText(result) + (result.recall ? '' : threadText(result.thread)) + staleProgressText(result) + claimableText(result) + MANUAL_FIRST_HINT;
     case 'board_read': {
       if (result.op === RESUME_OP) {
         const page = result.mode === 'delta' ? `本页 ${result.changes.length} 条改动`
@@ -12380,7 +12875,7 @@ function resultText(tool, result) {
           + `、未发给 agent 的讨论 ${result.comments.discussionTotal} 串，`
           + `用户改动 ${result.userChanges.total} 条。${result.truncated ? '已按预算缩短，续读方法见 continue。' : ''}`
           + (result.resume ? `续做概况：${result.resume.status}${result.resume.gapReason ? `（${result.resume.gapReason}）` : ''}。` : '')
-          + whichBoardText(result) + staleProgressText(result) + claimableText(result) + MANUAL_FIRST_HINT;
+          + whichBoardText(result) + (result.recall ? '' : threadText(result.thread)) + staleProgressText(result) + claimableText(result) + MANUAL_FIRST_HINT;
       }
       if (Array.isArray(result.changes)) {
         return result.resetRequired
@@ -12434,13 +12929,13 @@ function resultText(tool, result) {
         const size = result.sheet ? `整张 ${result.sheet.w}×${result.sheet.h}${zones ? `，从左到右 ${zones}` : ''}` : '';
         if (result.dryRun) return `只是预览，没有写板。${size}。${tips}`;
         if (result.unchanged) return `内容和板上一样，没有写。${tips}`;
-        return `已画进横版大图（${size}）。阅读顺序：${result.order.join('、') || '（空）'}${result.moved ? `；${result.moved} 块自动挪了位置` : ''}。当前改动编号 ${result.seq}。`
-          + `写完读一次 board_read 的 viewContext.issues，有提醒就改。${tips}`;
+        return `已画进横版大图（${size}）。阅读顺序：${result.order.map(key => key === THREAD_KEY ? '思路线' : key).join('、') || '（空）'}${result.moved ? `；${result.moved} 块自动挪了位置` : ''}。当前改动编号 ${result.seq}。`
+          + `写完读一次 board_read 的 viewContext.issues，有提醒就改。${tips}${threadNow(result.thread)}${IDEA_RULE}`;
       }
       if (result.dryRun) return `只是预览，没有写板：${result.planned.length} 块可放在 x ${result.box.x}、y ${result.box.y}、宽 ${result.box.w}、高 ${result.box.h}。`;
-      return `已画 ${Object.keys(result.ids).length} 块、${result.arrowIds.length} 条箭头，当前改动编号 ${result.seq}。`;
+      return `已画 ${Object.keys(result.ids).length} 块、${result.arrowIds.length} 条箭头，当前改动编号 ${result.seq}。${FREE_RULE}`;
     case 'board_write':
-      return `写入完成，当前改动编号 ${result.seq}。${result.claim === 'open' ? '「agent 正在写」的框还开着，最后一次写入不带 more 就会收掉。' : ''}`;
+      return `写入完成，当前改动编号 ${result.seq}。${result.claim === 'open' ? '「agent 正在写」的框还开着，最后一次写入不带 more 就会收掉。' : FREE_RULE}`;
     case 'board_file_card':
       return `文件卡 ${result.doc_id} 已写入，当前改动编号 ${result.seq}。`;
     case 'board_revert':
@@ -12484,6 +12979,7 @@ function toolReply(tool, response) {
   let text;
   try {
     text = resultText(tool, structuredContent);
+    if (structuredContent?.recall && structuredContent.ok !== false) text = `${recallText(structuredContent.recall)}\n\n${text}`;
     if (structuredContent?.where && structuredContent.ok !== false && WHERE_TOOLS.has(tool) && !structuredContent.dryRun && !structuredContent.unchanged && structuredContent.action !== 'noop') text += `写在「${structuredContent.where}」的白板上，回复用户时说清是这块。`;
   } catch {
     text = structuredContent?.ok === false ? `白板操作失败（${structuredContent.errorCode ?? 'BOARD_FAILED'}）。` : '已完成，详见结构化结果。';
@@ -12494,7 +12990,7 @@ function toolReply(tool, response) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { createBoardBackend, splitToolResult, toolReply, RESULT_TEXT_FOR_TEST: resultText,
     ELEMENT_FIELDS_FOR_TEST: ELEMENT_FIELDS, COMMON_ELEMENT_FIELDS_FOR_TEST: COMMON_ELEMENT_FIELDS,
-    MODULES_FOR_TEST: { moduleContent, moduleHeight, moduleColumn, moduleMarkdown, moduleLines, layoutSheet, SHEET, MODULE_LABELS },
+    MODULES_FOR_TEST: { moduleContent, moduleHeight, moduleColumn, moduleMarkdown, moduleLines, layoutSheet, SHEET, MODULE_LABELS, threadGraph, moduleTextWidth },
     DRAW_FOR_TEST: { parseMermaid, sizeBlock, layoutDiagram, MERMAID_SHAPES },
     N61_FOR_TEST: {
       parseSafeSvg, parseSafeWireframeHtml,
@@ -12534,6 +13030,11 @@ if (typeof cindy !== 'undefined') {
       .catch(() => { if (attempt < 5) setTimeout(() => attachWorker(attempt + 1), 3000 * (attempt + 1)); });
   };
   cindy.onHostMessage(async msg => {
+    if (msg.type === 'event' && msg.name === 'did-native-recovery') {
+      const { sessionId, nativeEvent, metadata } = msg.data ?? {};
+      if (['PostCompact', 'contextCompaction', 'compaction_end'].includes(nativeEvent) && metadata?.aborted !== true) await boardBackend.noteCompaction(sessionId).catch(() => {});
+      return;
+    }
     if (msg.type === 'event' && msg.name === 'node-status') {
       if (msg.state === 'running' && !msg.entry) attachWorker();
       return;

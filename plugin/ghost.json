@@ -23,6 +23,7 @@
     "lifecycle": "resident"
   },
   "cindy": { "media": ["deposit"] },
+  "subscribe": { "topics": ["native-recovery"] },
   "tools": [
     {
       "name": "board_open",
@@ -112,7 +113,7 @@
     },
     {
       "name": "board_draw",
-      "description": "Draw structured content onto the whiteboard without computing coordinates. Prefer modules (hero, decide, steps, timeline, mindmap, table, chart, image, flow): supply content and target zone, and the plugin lays out a horizontal sheet with the conclusion on top, zones left to right, and optional wide flows across the bottom. Re-send the same key to update, use zone/after to move, and remove to delete with automatic reflow. Read ghost_manual board and board/references/modules.md in full before first use. For large diagrams or links to existing elements, pass mermaid or blocks + arrows (see references/draw.md). Syncs docs/board.md and returns element IDs and warnings. Set dryRun: true to validate and preview layout without writing.",
+      "description": "Draw structured content onto the whiteboard without computing coordinates. Prefer modules (hero, decide, steps, timeline, mindmap, table, chart, image, flow): supply content and target zone, and the plugin lays out a horizontal sheet with the conclusion on top, zones left to right, and optional wide flows across the bottom. Re-send the same key to update, use zone/after to move, and remove to delete with automatic reflow. When an idea changes, record the old one and why in thread instead of overwriting it. Read ghost_manual board and board/references/modules.md in full before first use. For large diagrams or links to existing elements, pass mermaid or blocks + arrows (see references/draw.md). Syncs docs/board.md and returns element IDs and warnings. Set dryRun: true to validate and preview layout without writing.",
       "approval": "auto",
       "parameters": {
         "type": "object",
@@ -162,6 +163,10 @@
                 },
                 "codeRef": {
                   "type": "string"
+                },
+                "same": {
+                  "type": "boolean",
+                  "description": "true: still the same idea, only updated, corrected or shortened. Needed when most of the old text goes away and no thread entry covers this module."
                 }
               },
               "required": [
@@ -196,9 +201,30 @@
             "type": "array",
             "maxItems": 40,
             "items": {
-              "type": "string"
+              "anyOf": [
+                { "type": "string" },
+                { "type": "object", "properties": { "key": { "type": "string" }, "same": { "type": "boolean" } }, "required": ["key"] }
+              ]
             },
-            "description": "Module keys to remove; can be passed alone or together with modules."
+            "description": "Module keys to remove; can be passed alone or together with modules. Cover each one with a thread entry when the idea is dropped, or pass { key, same: true } when only tidying up."
+          },
+          "thread": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
+            "description": "Idea trail: record ideas, and why one was dropped, before replacing them. Upsert by key; can be passed alone. The plugin draws the branching trail along the bottom of the sheet and keeps the old content.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": { "type": "string", "description": "Stable idea key; reuse to update." },
+                "name": { "type": "string", "description": "Short name, up to 16 full-width or about 28 Latin characters. Required for a new idea." },
+                "after": { "type": "string", "description": "Key of the idea this one grew out of. Omit to open a new question (its name is the question)." },
+                "state": { "type": "string", "enum": ["on", "dropped", "ask", "done"], "description": "on (default): being pursued; dropped: given up, why required; ask: waiting for the user; done: put a settled question away." },
+                "why": { "type": "string", "description": "One line, up to 20 full-width or about 36 Latin characters. Required for dropped." },
+                "covers": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "type": "string" }, "description": "Module keys that show this idea. Their old content is kept with it when it is dropped or replaced." }
+              },
+              "required": ["key"]
+            }
           },
           "mermaid": { "type": "string", "maxLength": 16000, "description": "Mermaid flowchart or graph diagram. Mutually exclusive with modules and blocks." },
           "blocks": {
@@ -784,6 +810,24 @@
       }
     },
     {
+      "name": "board_page_history",
+      "description": "Page-only: read earlier versions of a module, or the old content kept with an idea on the idea trail.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "board": { "type": "string", "enum": ["chat", "project"], "description": "Page-only; do not pass." },
+          "project": { "type": "string", "description": "Page-only; do not pass." },
+          "expectedSession": { "type": "string" },
+          "action": { "type": "string", "enum": ["versions", "version", "idea"] },
+          "key": { "type": "string", "description": "Module key; for idea, the idea key." },
+          "seq": { "type": "integer", "minimum": 1, "description": "Version to read, taken from versions." }
+        },
+        "required": ["expectedSession", "action", "key"],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "board_page_share",
       "description": "Page-only: export snapshot text for selected elements, list available share targets, or send a whiteboard snapshot.",
       "approval": "auto",
@@ -898,7 +942,8 @@
         "board_page_workdir_file": { "visibility": ["app"] },
         "board_page_resume": { "visibility": ["app"] },
         "board_page_project": { "visibility": ["app"] },
-        "board_page_share": { "visibility": ["app"] }
+        "board_page_share": { "visibility": ["app"] },
+        "board_page_history": { "visibility": ["app"] }
       }
     },
     "host": {
