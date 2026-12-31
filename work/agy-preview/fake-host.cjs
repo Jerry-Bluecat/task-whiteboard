@@ -354,7 +354,23 @@ function createFakeHost() {
     }
   }
 
+  // 假的 Cindy 对话记录（0.22.0 要求清单）：和真的一样新的在前、带游标分页
+  const chats = new Map();
+  const say = (session, text, extra = {}) => {
+    const list = chats.get(session) ?? chats.set(session, []).get(session);
+    list.push({ id: `${session}-${list.length + 1}`, sessionId: session, role: 'user', createdAt: new Date().toISOString(), content: { text, images: [], files: [] }, ...extra });
+  };
+  const hostTools = { async call(server, tool, args) {
+    if (server !== 'cindy_helper' || tool !== 'get_chat_history') return { isError: true, content: [{ type: 'text', text: '{"ok":false}' }] };
+    const all = [...(chats.get(args.session_ids[0]) ?? [])].reverse();
+    const from = Number(args.cursor ?? 0);
+    const page = all.slice(from, from + args.limit);
+    const next = from + page.length;
+    return { content: [{ type: 'text', text: JSON.stringify({ ok: true, messages: page, hasMore: next < all.length, nextCursor: next < all.length ? String(next) : null }) }] };
+  } };
+
   return {
+    say, host: hostTools,
     library, fs: file, libraryCalls, fsCalls, progress, activeCalls, libraryFiles, savedAs,
     async send(message) {
       if (message.type === 'cindy-request' && message.kind === 'deposit_media') {

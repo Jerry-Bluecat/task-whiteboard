@@ -9,7 +9,7 @@
   "whenToUse": "Draw flowcharts, mind maps, timelines, tables, charts, blueprint boards, illustrations, and wireframes; update project progress on milestones, blockers, or sign-off; handle whiteboard-view-context, comments, votes, images, file cards, and code refs.",
   "manual": { "items": [{ "dir": "manual/board", "name": "board", "description": "How to read and write Task Whiteboard: workflows, error handling, element formats, horizontal sheets, and checks." }] },
   "command": "任务白板",
-  "agent": { "tasks": true, "targets": true },
+  "agent": { "tasks": true, "targets": true, "hostTools": ["history"] },
   "version": "0.22.0",
   "releaseNotes": "Idea trail: a branching line at the bottom of the board shows which ideas are still pursued, which were dropped and why. Click one to see what it said then. Page through earlier versions of any module. After a long conversation is compacted, the agent gets the board rules and ideas back before it can write. New permission: the plugin is told when a conversation is compacted, retried or stopped; it does not receive the conversation or its summary. Existing boards stay as they are.",
   "minCindyVersion": "0.1.160",
@@ -40,7 +40,7 @@
     },
     {
       "name": "board_read",
-      "description": "Read the current whiteboard. Read ghost_manual board before first use. Start handoff or continuation with op: handoff (read-only, does not advance cursor, default 16 KiB) to inspect progressHealth, actionable vs discussion comments, user changes, progressEvents, and claimable items. Use op: outline for a reading-order overview of sections, blocks, arrows, comments (including pendingAgent and action state), votes, codeRefs, and omittedLocations. Use list or get for full element data and versions before writing; use changes for incremental per-session deltas (sinceSeq/toSeq, truncation, resetRequired); use resume for cross-session checkpoint catch-up (requires itemId and bindingId; pass only pageToken on subsequent pages); use operation to inspect registered resume operations and pending items (requires bindingId and itemId). Every mode includes current viewContext and recent user changes.",
+      "description": "Read the current whiteboard. Read ghost_manual board before first use. Start handoff or continuation with op: handoff (read-only, does not advance cursor, default 16 KiB) to inspect progressHealth, actionable vs discussion comments, user changes, progressEvents, and claimable items. Use op: outline for a reading-order overview of sections, blocks, arrows, comments (including pendingAgent and action state), votes, codeRefs, and omittedLocations. Use op: needs for the full list of the user's requirements, earlier wording, and anything they said that is not sorted yet. Use list or get for full element data and versions before writing; use changes for incremental per-session deltas (sinceSeq/toSeq, truncation, resetRequired); use resume for cross-session checkpoint catch-up (requires itemId and bindingId; pass only pageToken on subsequent pages); use operation to inspect registered resume operations and pending items (requires bindingId and itemId). Every mode includes current viewContext and recent user changes.",
       "approval": "auto",
       "exposure": "startup",
       "parameters": {
@@ -48,7 +48,7 @@
         "properties": {
           "board": { "type": "string", "enum": ["chat", "project"], "description": "Page-only; do not pass." },
           "project": { "type": "string", "description": "Page-only; do not pass." },
-          "op": { "type": "string", "enum": ["handoff", "outline", "list", "get", "changes", "resume", "operation"] },
+          "op": { "type": "string", "enum": ["handoff", "outline", "needs", "list", "get", "changes", "resume", "operation"] },
           "itemId": { "type": "string", "description": "Resume item ID (1-64 chars: letters, digits, ., _, -)." },
           "bindingId": { "type": "string", "description": "Resume binding ID (same format)." },
           "mode": { "type": "string", "enum": ["delta", "full"], "description": "Optional on first resume page; defaults to delta when a checkpoint exists, else full." },
@@ -226,6 +226,24 @@
               "required": ["key"]
             }
           },
+          "needs": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 40,
+            "description": "The user's requirements: one entry each, upsert by key; can be passed alone. Reuse the key when a requirement changes, and the earlier wording is kept. Entries cannot be deleted, only dropped.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": { "type": "string", "description": "Stable requirement key; reuse to update." },
+                "text": { "type": "string", "description": "One checkable sentence, up to 60 full-width or about 108 Latin characters. Required for a new requirement." },
+                "state": { "type": "string", "enum": ["open", "done", "dropped"], "description": "open (default); done: why must say what shows it is done; dropped: why must say why it is no longer wanted." },
+                "why": { "type": "string", "description": "One line, up to 40 full-width or about 72 Latin characters." },
+                "from": { "type": "array", "minItems": 1, "maxItems": 40, "items": { "type": "string" }, "description": "What the user said that this comes from, such as [\"m12\"]. When text changes, pass from or why." }
+              },
+              "required": ["key"]
+            }
+          },
+          "notNeeds": { "type": "array", "maxItems": 200, "items": { "type": "string" }, "description": "Things the user said that are not requirements (questions, progress checks, one-off requests you already finished), such as [\"m13\"]. Can be passed alone." },
           "mermaid": { "type": "string", "maxLength": 16000, "description": "Mermaid flowchart or graph diagram. Mutually exclusive with modules and blocks." },
           "blocks": {
             "type": "array", "minItems": 1, "maxItems": 60, "description": "Blocks to draw. Mutually exclusive with modules and mermaid.",
@@ -811,7 +829,7 @@
     },
     {
       "name": "board_page_history",
-      "description": "Page-only: read earlier versions of a module, or the old content kept with an idea on the idea trail.",
+      "description": "Page-only: read earlier versions of a module, the old content kept with an idea on the idea trail, or what the user said behind a requirement.",
       "approval": "auto",
       "parameters": {
         "type": "object",
@@ -819,8 +837,8 @@
           "board": { "type": "string", "enum": ["chat", "project"], "description": "Page-only; do not pass." },
           "project": { "type": "string", "description": "Page-only; do not pass." },
           "expectedSession": { "type": "string" },
-          "action": { "type": "string", "enum": ["versions", "version", "idea"] },
-          "key": { "type": "string", "description": "Module key; for idea, the idea key." },
+          "action": { "type": "string", "enum": ["versions", "version", "idea", "need"] },
+          "key": { "type": "string", "description": "Module key; for idea or need, the key of that idea or requirement." },
           "seq": { "type": "integer", "minimum": 1, "description": "Version to read, taken from versions." }
         },
         "required": ["expectedSession", "action", "key"],
