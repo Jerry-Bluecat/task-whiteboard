@@ -88,6 +88,8 @@ board_draw { "sheet": { "zones": [ { "key": "what", "title": "What we fixed" }, 
 
 Afterward, send only the module that changed, with the same `key`. Do not redraw the board or add a second copy beside it. **When an idea changes, do not just overwrite it:** record the old one and why it was dropped in `thread`, in the same call. The user sees the branches along the bottom of the sheet (see "Idea trail" in `references/modules.md`).
 
+**Several deliverables at once?** Show in one table what comes first, what each depends on and why. When the user adds one, re-rank everything unfinished instead of adding it at the end (see "Several deliverables" in `references/modules.md`).
+
 **Record every requirement.** In Cindy, `board_open` and `board_read` hand you what the user said in this conversation and you have not sorted yet (`words`). Sort it with `needs` and `notNeeds` in `board_draw`; until then nothing else can be written. When a requirement changes, update its entry. Before you say the work is done, check the list one by one (see "Requirements" in `references/modules.md`).
 
 ## Changing other elements: the full steps

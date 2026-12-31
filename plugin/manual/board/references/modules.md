@@ -98,6 +98,25 @@ board_draw { "needs": [
 - Codex and Antigravity do not give the plugin the conversation, so nothing is handed to you there. Record requirements yourself, without `from`.
 - Other tasks and companions that share a project board see your `text`, not the user's own words. Those words stay on this computer and are not written to `docs/board.md`. Your `text` is, so leave out anything private.
 
+## Several deliverables: show the order
+
+When the user wants two or more finished things, or adds one midway, keep the order in **one** `table` and update it under the same `key`. Edits inside a single deliverable do not need it.
+
+```json
+board_draw { "modules": [ { "key": "order", "kind": "table", "title": "Refund rules now; the sign-up page waits for them",
+  "cols": [ "Order", "Deliverable", "Depends on", "Why here", "Status" ],
+  "rows": [ [ "1", "Session list", "Nothing", "Everything else uses it", "Done" ],
+            [ "2", "Refund rules", "Nothing", "The page and the notice both quote them", "Now" ],
+            [ "3", "Sign-up page", "Refund rules", "The notice needs its link", "Half done" ],
+            [ "4", "Notice to parents", "2 and 3", "Goes out by Friday", "Not started" ] ], "focus": "2" } ] }
+```
+
+- Rank by who uses the result and when, not by the order the user named them. What others need comes first. A deadline moves the work it depends on forward too.
+- Fill in "Depends on" and "Why here" in **every** row, including older rows that lack them. Write "Nothing" when there is no dependency.
+- **A new deliverable is not added at the end.** Rank it together with everything unfinished. Finished rows stay; if the change affects one, reopen it and say what has to be redone.
+- Do not draw the same order again as a flow, steps or a second table.
+- When a row is finished, set its status and mark its entry in `needs` as `done` in the same call.
+
 ## Choosing a module
 
 | You want to show | Use | Not for |
