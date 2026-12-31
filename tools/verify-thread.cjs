@@ -930,36 +930,29 @@ async function main() {
     console.log('PASS [3/4]: `more` folding list/detail/back & `dropped` with nested `n` verified');
 
     // =========================================================================
-    // [4/4] Board D: Empty `graph.nodes` (all questions `done`) -> title + "没有在走的问题" / "No open questions"
+    // [4/4] Board D: All questions settled -> question, pick and dropped ideas stay on the board
     // =========================================================================
     const taskEmpty = 'thread_empty';
     await hostCall(hostUrl, taskEmpty, 'board_draw', {
-      thread: [{ key: 'q', name: '已完成问题', state: 'done' }],
+      thread: [{ key: 'q', name: '买两杯送什么', state: 'done' }, { key: 'mat', name: '送杯垫', after: 'q', why: '印店名，能带走' },
+        { key: 'bag', name: '送茶包', after: 'q', state: 'dropped', why: '成本高一倍' }],
       modules: [{ key: 'h', kind: 'hero', title: '收尾结论' }],
     });
     const emptySess = await openSession(cdp, `${hostUrl}?task=${taskEmpty}&theme=light`, 1440, 900);
     await emptySess.setLang('zh');
-    const emptyZh = await emptySess.evalBoard((w, d) => ({
+    const settled = () => emptySess.evalBoard((w, d) => ({
       title: d.querySelector('.wb-module.kind-thread .wb-mod-title')?.textContent?.trim(),
-      empty: d.querySelector('.wb-module.kind-thread .wb-thread-empty')?.textContent?.trim(),
-      stageCount: d.querySelectorAll('.wb-module.kind-thread .wb-thread-stage').length,
-      legendCount: d.querySelectorAll('.wb-module.kind-thread .wb-thread-key').length,
+      empty: d.querySelectorAll('.wb-module.kind-thread .wb-thread-empty').length,
+      now: d.querySelector('.wb-module.kind-thread .wb-thread-tm')?.textContent,
+      texts: [...d.querySelectorAll('.wb-module.kind-thread .wb-thread-node')].map((n) => n.textContent),
     }));
-    assert.equal(emptyZh.title, '思路线');
-    assert.equal(emptyZh.empty, '没有在走的问题');
-    assert.equal(emptyZh.stageCount, 0);
-    assert.equal(emptyZh.legendCount, 0);
-
+    const texts = ['买两杯送什么', '送杯垫印店名，能带走', '送茶包成本高一倍'];
+    assert.deepEqual(await settled(), { title: '思路线', empty: 0, now: '现在', texts });
     await emptySess.setLang('en');
-    const emptyEn = await emptySess.evalBoard((w, d) => ({
-      title: d.querySelector('.wb-module.kind-thread .wb-mod-title')?.textContent?.trim(),
-      empty: d.querySelector('.wb-module.kind-thread .wb-thread-empty')?.textContent?.trim(),
-    }));
-    assert.equal(emptyEn.title, 'Idea trail');
-    assert.equal(emptyEn.empty, 'No open questions');
+    assert.deepEqual(await settled(), { title: 'Idea trail', empty: 0, now: 'Now', texts });
     assert.deepEqual(emptySess.pageErrors, [], `emptySess pageErrors: ${emptySess.pageErrors.join('\n')}`);
     await emptySess.close();
-    console.log('PASS [4/4]: Empty thread state ("没有在走的问题" / "No open questions") verified');
+    console.log('PASS [4/4]: Settled question keeps its pick and dropped ideas on the board');
 
     console.log(`\nALL THREAD VERIFICATION CHECKS PASSED (shots saved to ${SHOTS_DIR})`);
   } finally {

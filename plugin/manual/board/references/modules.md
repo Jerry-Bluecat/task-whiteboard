@@ -52,7 +52,7 @@ board_draw { "thread": [
 | `key` | Stable name for the idea; send it again to update it |
 | `name` | Short name, up to 16 full-width or about 28 Latin characters. Write the idea, not "Version 2" |
 | `after` | The idea it grew out of. Omit it to open a new question; then `name` is the question. It cannot be changed later |
-| `state` | `on` (default) being pursued, `dropped` given up, `ask` waiting for the user. `done` puts away a settled question, for entries without `after` only |
+| `state` | `on` (default) being pursued, `dropped` given up, `ask` waiting for the user. `done` marks a question as settled, for entries without `after` only; it stays on the board as one line with the idea you kept and the dropped ones |
 | `why` | One line, up to 20 full-width or about 36 Latin characters. Required for `dropped`: the real reason, in the user's words if they gave it. If you do not know, ask or write "reason not given"; do not invent one |
 | `covers` | Keys of the modules that show this idea. When it is dropped or its module goes to another idea, the plugin keeps what those modules said |
 

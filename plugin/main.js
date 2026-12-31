@@ -2976,17 +2976,63 @@ const threadInside = node => node.kids.flatMap(kid => [kid, ...threadInside(kid)
 
 // 每条线（lane）右头都有一条还在走的想法。分出去的线画在上面、越早越靠外，放弃的画在自己下面，所以弯线不穿过别人的字
 function threadGraph(every, inner) {
-  const closed = new Set(); // 定完收起来的问题，连同下面的都不画
+  const closed = new Set(); // 定下来的问题，连同下面的
   for (const idea of every) if (idea.state === 'done' || closed.has(idea.after)) closed.add(idea.key);
+  const settled = threadSettled(every.filter(idea => closed.has(idea.key)));
   const ideas = every.filter(idea => !closed.has(idea.key));
-  if (!ideas.length) return { w: inner, h: 60, now: inner, nodes: [], lines: [] };
+  if (!ideas.length) return threadRows({ w: inner, h: 0, now: 0, nodes: [], lines: [] }, settled, inner);
+  return threadRows(threadOpen(ideas, inner, settled.nowW), settled, inner);
+}
+// 定下来的问题一个占一行：问题、放弃的、「现在」一栏是选定的（没有在想的问题时，这一栏紧挨着问题）。新定的在上，放不下的把放弃的收成一条
+const MAX_SETTLED_LINES = 5;
+function threadSettled(ideas) {
+  const { roots } = threadTree(ideas);
+  const last = node => Math.max(node.idea.endAt ?? node.idea.at, ...threadInside(node).map(({ idea }) => idea.endAt ?? idea.at));
+  const textW = ({ name, why }) => Math.max(moduleTextWidth(name, THREAD_NAME_PX, true), moduleTextWidth(why ?? '', THREAD_WHY_PX));
+  const rows = roots.map(root => {
+    const inside = threadInside(root);
+    return { idea: root.idea, at: last(root), i: root.i, picked: inside.filter(node => node.end).map(node => node.idea), dropped: inside.filter(node => !node.live).map(node => node.idea).reverse() };
+  }).sort((a, b) => b.at - a.at || b.i - a.i);
+  return { rows, textW, nowW: Math.max(200, ...rows.flatMap(row => row.picked.map(textW))) };
+}
+function threadRows(graph, { rows, textW, nowW }, inner) {
+  if (!rows.length) return graph.nodes.length ? graph : { ...graph, h: 60, now: inner };
+  const nodes = [...graph.nodes];
+  const folded = [];
+  const alone = !graph.h;
+  const start = graph.h ? graph.h + 60 : 90;
+  const text = idea => ({ text: idea.name, ...(idea.why ? { sub: idea.why } : {}) });
+  const beside = 14 + Math.max(...rows.map(row => textW(row.idea))) + 70;
+  const now = alone ? beside : graph.now;
+  const column = alone ? now + 38 + nowW + 70 : beside;
+  let line = 0;
+  for (const { idea, picked, dropped } of rows) {
+    const out = [{ id: idea.key, kind: 'title', x: 14, line: 0, ...text(idea) }, ...picked.map((item, i) => ({ id: item.key, kind: 'now', x: now, line: i, ...text(item) }))];
+    let x = column;
+    let at = 0;
+    for (const item of dropped) {
+      const width = 38 + textW(item);
+      while (x + width > (!alone && at < picked.length ? now - 40 : inner - 10) && (x > 34 || at < Math.max(1, picked.length))) { at += 1; x = at < picked.length ? column : 34; }
+      out.push({ id: item.key, kind: 'dropped', x, line: at, ...text(item) });
+      x += width + 60;
+    }
+    const lines = Math.max(...out.map(node => node.line)) + 1;
+    if (line && line + lines > MAX_SETTLED_LINES) { folded.push(...dropped); continue; }
+    // 问题的字画在点的上方，挪下来和同一行的对齐
+    nodes.push(...out.map(({ line: own, ...node }) => ({ ...node, y: start + (line + own) * 124 + (node.kind === 'title' ? 50 : 0) })));
+    line += lines;
+  }
+  if (folded.length) nodes.push({ id: folded[0].key, kind: 'more', x: 34, y: start + line++ * 124, ids: folded.map(idea => idea.key), n: folded.length });
+  return { ...graph, now, h: start + (line - 1) * 124 + 74, nodes };
+}
+function threadOpen(ideas, inner, nowW) {
   const { nodes } = threadTree(ideas);
   const list = [...nodes.values()];
   const parentOf = node => nodes.get(node.idea.after);
   const rootOf = node => { let at = node; while (parentOf(at)) at = parentOf(at); return at; };
   const nameW = node => moduleTextWidth(node.idea.name, THREAD_NAME_PX, true);
   const whyW = node => moduleTextWidth(node.idea.why ?? '', THREAD_WHY_PX);
-  const now = Math.floor(inner - 52 - Math.max(200, ...list.filter(node => node.end).map(node => Math.max(nameW(node), whyW(node)))));
+  const now = Math.floor(inner - 52 - Math.max(nowW, ...list.filter(node => node.end).map(node => Math.max(nameW(node), whyW(node)))));
   const stubs = list.filter(node => !node.live && parentOf(node).live); // 连着下面的一起算一条
   const steps = list.filter(node => node.live && !node.end && parentOf(node));
 

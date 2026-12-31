@@ -60,6 +60,29 @@ function soundGraph(graph, name) {
 const at = 1798600000000;
 const idea = (key, after, state = 'on', why, name = `想法 ${key}`) => ({ key, name, ...(after ? { after } : {}), state, ...(why ? { why } : state === 'dropped' ? { why: '当时没写为什么' } : {}), at });
 
+test('定下来的问题留在图上：新的在上，宽窄都不压字；太多了放弃的收成一条，一条不丢', () => {
+  const longest = '一二三四五六七八九十一二三四五六';
+  const pack = (count, drops) => Array.from({ length: count }, (_, i) => [
+    { ...idea(`q${i}`, null, 'done', null, longest), at: at + i * 1000 },
+    ...Array.from({ length: drops }, (_, j) => idea(`q${i}d${j}`, `q${i}`, 'dropped', longest + '七八九十', longest)),
+    idea(`q${i}on`, `q${i}`, 'on', longest + '七八九十', longest)]).flat();
+  const open = [idea('o', null, 'on', null, '还在想的'), idea('o1', 'o', 'dropped', '太贵'), idea('o2', 'o', 'on', '先试这条')];
+  for (const inner of [1762, 2200, 2700, 3686]) {
+    for (const [count, drops] of [[1, 0], [1, 1], [1, 6], [2, 3], [5, 1], [12, 2]]) {
+      for (const more of [[], open]) {
+        const ideas = [...pack(count, drops), idea('q0also', 'q0', 'on', '两个都留'), ...more];
+        const graph = M.threadGraph(ideas, inner);
+        soundGraph(graph, `${inner} 宽，${count} 个定了的，各放弃 ${drops} 条${more.length ? '，还有在想的' : ''}`);
+        const shown = new Set(graph.nodes.flatMap(node => node.ids ?? [node.id]));
+        for (const item of ideas) if (item.state === 'dropped') assert.ok(shown.has(item.key), `${inner}/${count}/${drops}：${item.key} 看不到了`);
+        assert.ok(shown.has(`q${count - 1}`), '最近定的要在');
+      }
+    }
+  }
+  const [first, second] = M.threadGraph(pack(2, 1), 3686).nodes.filter(node => node.kind === 'title');
+  assert.deepEqual([first.id, first.y < second.y], ['q1', true]);
+});
+
 test('思路线：两个问题、三条在走的，放得下时都写出来', () => {
   const ideas = [idea('q', null, 'on', null, '新茶主打什么'), idea('a', 'q', 'dropped', '隔壁降到八块，拼不过', '四种学生价套餐'), idea('t1', 'q', 'on', null, '先问四十个学生'), idea('t2', 't1', 'on', null, '先定人群再定卖点'),
     idea('b', 't2', 'dropped', '老牌子已经讲过同样的', '五种健康说法'), idea('c', 't2', 'dropped', null, '三个办公室场景'), idea('d', 't2', 'on', '试过家庭装，已去掉', '晚自习 · 喝了不犯困'), idea('e', 'd', 'dropped', null, '另外二十个口号'),
@@ -135,7 +158,9 @@ test('换想法：旧内容留在那条想法上，点开看得到；换回来�
   assert.equal((await draw({ thread: [{ key: 'q', state: 'dropped', why: '不问了' }] })).field, 'thread[0].state');
   assert.equal((await draw({ thread: [{ key: 'q', state: 'done' }] })).ok, true);
   const paper = await modules();
-  assert.deepEqual([paper.get('__thread').data.content.graph.nodes, paper.get('__sheet').data.h >= paper.get('__thread').data.y + paper.get('__thread').data.h - paper.get('__sheet').data.y], [[], true]);
+  // 定下来以后还在图上：问题、选定的、放弃的和原因
+  assert.deepEqual([paper.get('__thread').data.content.graph.nodes.map(node => [node.id, node.kind, node.sub]), paper.get('__sheet').data.h >= paper.get('__thread').data.y + paper.get('__thread').data.h - paper.get('__sheet').data.y],
+    [[['q', 'title', undefined], ['cheap', 'now', undefined], ['night', 'dropped', '学校不让晚上卖']], true]);
   assert.match((await call('board_read', { op: 'outline' })).sections.concat({ blocks: [] }).flatMap(item => item.blocks).concat((await call('board_read', { op: 'outline' })).loose).map(item => item.summary).join('\n'), /\[思路线\]/);
 });
 
