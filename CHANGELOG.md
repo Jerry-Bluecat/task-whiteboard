@@ -5,7 +5,8 @@
 ### Added
 
 - Idea trail: a branching line along the bottom of the sheet shows which ideas are still being pursued, which were dropped and why, and what waits for you. Click any of them to see what it said at the time.
-- Requirements: a list along the bottom of the sheet shows what you asked for and what is still open. When a requirement changes, the earlier wording stays. Click one to see your own words behind it.
+- Requirements: one short paragraph along the bottom of the sheet sums up what you asked for, with a better way to do it when the agent sees one. Click it for every single requirement, its earlier wording and your own words behind it. Standing rules, such as "no slides", are kept apart and never count as unfinished.
+- Several deliverables at once: the agent shows in one table what comes first, what each depends on and why, and re-ranks everything unfinished when you add one.
 - In Cindy, the agent must sort what you said in the conversation before it can write to the board, so a request does not get lost in a long conversation.
 - Page through earlier versions of any module, including on boards drawn before this version.
 - After Cindy compacts a long conversation, the agent gets the board rules, the current ideas and the dropped ones back before it can write.

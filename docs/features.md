@@ -26,11 +26,14 @@ In Cindy, when a long conversation is compacted, the agent gets the board rules,
 
 ## Requirements
 
-A long conversation holds many requests, and some change along the way. The list above the idea trail shows the ones still open, numbered so you can say "number 3".
+A long conversation holds many requests, and some change along the way. The board shows one short paragraph that sums them up. Under it the agent adds a better way to do it when it sees one, and a question when only you can settle something.
 
-- Click an entry to see its earlier wording and what you said.
-- Finished and dropped ones are folded into one line. Each says what shows it is done, or why it was dropped.
-- Nothing is deleted from the list.
+Click the paragraph for the details:
+
+- Requests grouped by piece of work: how they fit together, what the agent thinks, and how far each group is.
+- Every single request with its number, its earlier wording and what you said.
+- Standing rules, such as "no slides", on their own line. They never count as unfinished.
+- Finished and dropped requests, each with what shows it is done or why it was dropped. Nothing is deleted.
 
 In Cindy, the agent has to sort what you said in the conversation before it can write anything else to the board. It decides what counts as a requirement, so glance over the list now and then. Codex and Antigravity do not share the conversation with the plugin; there the agent records requirements by itself.
 

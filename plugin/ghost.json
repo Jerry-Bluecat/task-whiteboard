@@ -11,7 +11,7 @@
   "command": "任务白板",
   "agent": { "tasks": true, "targets": true, "hostTools": ["history"] },
   "version": "0.22.0",
-  "releaseNotes": "Idea trail: a branching line at the bottom of the board shows which ideas are still pursued, which were dropped and why. Requirements: a list of what you asked for and what is still open, with earlier wording kept; the agent must sort what you said before it can write. Page through earlier versions of any module. After a long conversation is compacted, the agent gets the rules, ideas and open requirements back. New permissions: compaction notices, and task history, used only to read your messages in the conversation that is using the board; they stay on this computer. Existing boards stay as they are.",
+  "releaseNotes": "Idea trail: a branching line at the bottom of the board shows which ideas are still pursued, which were dropped and why. Requirements: one short digest of everything you asked for, with a better way when there is one; open it for every entry, its earlier wording and your own words; the agent must sort what you said before it can write. Page through earlier versions of any module. After a long conversation is compacted, the agent gets the rules, ideas and open requirements back. New permissions: compaction notices, and task history, used only to read your messages in the conversation that is using the board; they stay on this computer. Existing boards stay as they are.",
   "minCindyVersion": "0.1.160",
   "entry": "main.js",
   "launch": "resident",
@@ -236,7 +236,7 @@
               "properties": {
                 "key": { "type": "string", "description": "Stable requirement key; reuse to update." },
                 "text": { "type": "string", "description": "One checkable sentence, up to 60 full-width or about 108 Latin characters. Required for a new requirement." },
-                "state": { "type": "string", "enum": ["open", "done", "dropped"], "description": "open (default); done: why must say what shows it is done; dropped: why must say why it is no longer wanted." },
+                "state": { "type": "string", "enum": ["open", "rule", "done", "dropped"], "description": "open (default); rule: a standing rule such as which tool to use or what never to do, never counted as unfinished; done: why must say what shows it is done; dropped: why must say why it is no longer wanted." },
                 "why": { "type": "string", "description": "One line, up to 40 full-width or about 72 Latin characters." },
                 "from": { "type": "array", "minItems": 1, "maxItems": 40, "items": { "type": "string" }, "description": "What the user said that this comes from, such as [\"m12\"]. When text changes, pass from or why." }
               },
@@ -244,6 +244,7 @@
             }
           },
           "notNeeds": { "type": "array", "maxItems": 200, "items": { "type": "string" }, "description": "Things the user said that are not requirements (questions, progress checks, one-off requests you already finished), such as [\"m13\"]. Can be passed alone." },
+          "summary": {"type": "object", "description": "What the user sees instead of the full list: your digest of all requirements. Send it whenever needs change; it replaces the previous one. Can be passed alone.", "properties": {"text": {"type": "string", "description": "One paragraph, up to 130 full-width or about 234 Latin characters: what the user wants as a whole and in which order. Merge and rephrase; do not copy the entries."}, "better": {"type": "string", "description": "Your assessment: a better way to do it or an improved version of the request. Up to 70 full-width or about 126 Latin characters. Omit if you have none."}, "ask": {"type": "string", "description": "The one thing only the user can settle, such as two requirements that conflict. Up to 50 full-width or about 90 Latin characters."}, "groups": {"type": "array", "minItems": 1, "maxItems": 8, "description": "Shown when the user opens the list.", "items": {"type": "object", "properties": {"name": {"type": "string", "description": "Up to 12 full-width or about 21 Latin characters."}, "how": {"type": "string", "description": "How these requirements combine into one piece of work. Up to 70 full-width or about 126 Latin characters."}, "view": {"type": "string", "description": "Your view: what comes first, what overlaps, what conflicts. Up to 50 full-width or about 90 Latin characters."}, "ask": {"type": "boolean", "description": "true when view is a question for the user."}, "needs": {"type": "array", "items": {"type": "string"}, "description": "Keys of the requirements in this group. Each key in one group only; leave out rules."}}, "required": ["name", "how", "needs"]}}}, "required": ["text"]},
           "mermaid": { "type": "string", "maxLength": 16000, "description": "Mermaid flowchart or graph diagram. Mutually exclusive with modules and blocks." },
           "blocks": {
             "type": "array", "minItems": 1, "maxItems": 60, "description": "Blocks to draw. Mutually exclusive with modules and mermaid.",

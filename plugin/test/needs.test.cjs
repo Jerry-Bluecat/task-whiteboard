@@ -184,7 +184,7 @@ test('手册里的例子能原样写上板', async t => {
   const page = readFileSync(join(__dirname, '../manual/board/references/modules.md'), 'utf8').split('## Requirements')[1];
   const saved = await draw(JSON.parse(page.match(/board_draw (\{[\s\S]*?\})\n```/)[1]));
   assert.deepEqual([saved.ok, saved.wordsPending], [true, undefined], saved.text);
-  assert.deepEqual((await list()).map(item => [item.key, item.state]), [['sites', 'done'], ['cups', 'open'], ['team', 'dropped']]);
+  assert.deepEqual((await list()).map(item => [item.key, item.state]), [['sites', 'done'], ['cups', 'open'], ['nodeck', 'rule'], ['team', 'dropped']]);
 });
 
 test('要求在思路线上面、都在最下面；只有清单也画得出来', async t => {
@@ -198,21 +198,60 @@ test('要求在思路线上面、都在最下面；只有清单也画得出来',
   assert.ok(byKey.plan.y + byKey.plan.h <= byKey.__needs.y && byKey.__needs.y + byKey.__needs.h <= byKey.__thread.y);
 });
 
-test('二百条、各种宽度：不重叠、不出界、编号不变', () => {
+test('板上平时只画归总：条数再多也不变高，字不压字；没归总时一行', () => {
+  const long = n => '归'.repeat(n);
   for (const inner of [728, 1762, 2720, 3686]) {
-    for (const count of [1, 3, 25, 200]) {
-      const items = Array.from({ length: count }, (_, i) => ({ key: `k${i}`, text: '要'.repeat(1 + (i * 7) % 60), state: ['open', 'open', 'done'][i % 3], ...(i % 3 === 2 ? { why: '看过' } : {}), at: 1, ...(i % 4 ? {} : { was: [{ text: '旧的', at: 1 }] }) }));
-      const graph = M.needsGraph(items, inner);
-      const boxes = graph.cells;
-      assert.ok(graph.h <= Math.max(480, inner * 0.3) + 100, `太高 ${inner}/${count}: ${graph.h}`);
-      for (const [i, a] of boxes.entries()) {
-        assert.equal(a.key, `k${a.n - 1}`);
-        assert.ok(a.x >= 0 && a.x + a.w <= inner && a.y + a.h <= graph.h, `${inner}/${count}`);
-        for (const b of boxes.slice(i + 1)) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+    const heights = [3, 200].map(count => {
+      const items = Array.from({ length: count }, (_, i) => ({ key: `k${i}`, text: long(60), state: ['open', 'rule', 'done'][i % 3], at: 1 }));
+      const graph = M.needsGraph(items, { text: long(130), better: long(70), ask: long(50), at: 1 }, inner);
+      assert.deepEqual(graph.blocks.map(block => block.kind), ['text', 'better', 'ask']);
+      for (const [k, a] of graph.blocks.entries()) {
+        assert.ok(a.x + a.w <= inner && a.y + a.h <= graph.h);
+        if (k) assert.ok(graph.blocks[k - 1].y + graph.blocks[k - 1].h <= a.y);
       }
-      assert.equal(boxes.length + graph.more, items.filter(item => item.state === 'open').length);
-    }
+      assert.deepEqual([graph.total, graph.open + graph.rules + graph.done, graph.late], [count, count, 0]);
+      assert.deepEqual(M.needsGraph(items, undefined, inner).blocks.map(block => block.kind), ['none']);
+      return graph.h;
+    });
+    assert.equal(heights[0], heights[1]);
   }
+});
+
+test('归总：没归总、归总后又变了都提醒；规矩不算没做完；写错说得清；压缩后还给 agent；撤回跟着回去', async t => {
+  const { say, call, draw, open, state } = setup(t);
+  say('问学生、摆两摊、每天一百二十杯，不做 PPT');
+  await open();
+  const needs = [{ key: 'ask', text: '先问四十个学生', from: ['m1'] }, { key: 'where', text: '摆两摊', from: ['m1'] }, { key: 'cups', text: '每天 120 杯', from: ['m1'] }, { key: 'noppt', text: '不做 PPT', state: 'rule', from: ['m1'] }];
+  const first = await draw({ needs });
+  assert.match(first.warnings.join('\n'), /还没有归总/);
+  assert.deepEqual(first.needsLeft.map(item => item.key), ['ask', 'where', 'cups']);
+  const summary = { text: '先问学生，再摆两摊，每天 120 杯', better: '先摆一摊试一周', ask: '海报写到几点？', groups: [{ name: '摆摊', how: '两摊，每天 120 杯', view: '问完再定', needs: ['where', 'cups'] }] };
+  assert.equal((await draw({ summary })).ok, true);
+  const read = await call('board_read', { op: 'needs' });
+  assert.deepEqual([read.summary.text, read.summary.groups[0].needs, read.summaryLate], [summary.text, ['where', 'cups'], undefined]);
+  // 写错
+  for (const [bad, field] of [[{ text: '长'.repeat(131) }, 'summary.text'], [{ better: '只有这个' }, 'summary.text'], [{ ...summary, at: 1 }, 'summary.at'], [{ ...summary, groups: [{ name: 'a', how: 'b', needs: ['nope'] }] }, 'summary.groups'],
+    [{ ...summary, groups: [{ name: 'a', how: 'b', needs: ['ask'] }, { name: 'c', how: 'd', needs: ['ask'] }] }, 'summary.groups[1].needs[0]']]) {
+    assert.equal((await draw({ summary: bad })).field, field);
+  }
+  // 又改了一条、没跟着改归总：提醒；归总还在
+  say('改成一百五十杯');
+  const late = await draw({ needs: [{ key: 'cups', text: '每天 150 杯', from: ['m2'] }] });
+  assert.match(late.warnings.join('\n'), /归总以后又变了 1 条/);
+  assert.deepEqual([(await call('board_read', { op: 'needs' })).summaryLate, (await call('board_read', { op: 'needs' })).summary.text], [1, summary.text]);
+  const fixed = await draw({ summary: { ...summary, text: '先问学生，再摆两摊，每天 150 杯' } });
+  assert.equal((await call('board_read', { op: 'needs' })).summaryLate, undefined);
+  assert.equal(fixed.warnings?.some(line => line.includes('归总')) ?? false, false);
+  // 只标做完不催着重写
+  assert.equal((await draw({ needs: [{ key: 'ask', state: 'done', why: '收到 41 份' }] })).warnings?.some(line => line.includes('归总')) ?? false, false);
+  // 压缩后
+  await state.backend.noteCompaction('task-a');
+  const back = await open();
+  assert.deepEqual([back.recall.summary.text, back.recall.keep], ['先问学生，再摆两摊，每天 150 杯', ['不做 PPT']]);
+  // 撤回
+  const wrong = await draw({ summary: { text: '写错了' } });
+  assert.equal((await call('board_revert', { fromSeq: wrong.batch, toSeq: wrong.seq })).ok, true);
+  assert.equal((await call('board_read', { op: 'needs' })).summary.text, '先问学生，再摆两摊，每天 150 杯');
 });
 
 test('长任务：三十条要求、改十条、压缩三次、中途重启，agent 什么都不记得，一条不漏', async t => {
@@ -399,7 +438,7 @@ test('用户锁住清单或整张图：说清楚，别的照样能写，解锁�
     const needs = ids.map(id => ({ key: id, text: `${id} 那件事`, from: [id] }));
     const free = n => ({ writes: [{ op: 'set', collection: 'elements', doc_id: `e${n}`, data: { type: 'text', x: 9000, y: 0, text: '照常写' } }] });
     assert.equal((await call('board_write', free(900))).errorCode, 'WORDS_UNSORTED');
-    const refused = await draw({ needs });
+    const refused = await draw({ needs, summary: { text: '归总'.repeat(60), better: '更好', ask: '要问' } }); // 归总变高，整张要跟着变大
     assert.deepEqual([refused.errorCode, refused.wordsStuck], ['ELEMENT_LOCKED', 8], key);
     const through = await call('board_write', free(900));
     assert.deepEqual([through.ok, through.wordsStuck], [true, 8], through.text);
@@ -407,7 +446,7 @@ test('用户锁住清单或整张图：说清楚，别的照样能写，解锁�
     say('又有新话');
     assert.equal((await call('board_write', free(901))).errorCode, 'WORDS_UNSORTED', '有新话要再试一次');
     await lock(false);
-    assert.equal((await draw({ needs, notNeeds: ['m10'] })).ok, true);
+    assert.equal((await draw({ needs, notNeeds: ['m10'], summary: { text: '归总'.repeat(60), better: '更好', ask: '要问' } })).ok, true);
     const after = await call('board_write', free(901));
     assert.deepEqual([after.ok, after.wordsStuck], [true, undefined], after.text);
   }
@@ -419,7 +458,7 @@ test('满二百条：早结掉的收起来，编号不变；全没做完才拦�
   const batch = (from, count, extra = {}) => draw({ needs: Array.from({ length: count }, (_, i) => ({ key: `k${from + i}`, text: `第 ${from + i} 件`, ...extra })) });
   for (let i = 1; i <= 200; i += 40) assert.equal((await batch(i, 40)).ok, true);
   const full = await batch(201, 1);
-  assert.match(full.expected, /没做完的最多 200 条/);
+  assert.match(full.expected, /没做完的和规矩最多 200 条/);
   assert.equal((await draw({ needs: [{ key: 'k2', state: 'done', why: '看过了' }, { key: 'k5', state: 'dropped', why: '并到第 6 条' }] })).ok, true);
   say('再加一件');
   const more = await draw({ needs: [{ key: 'k201', text: '第 201 件', from: ['m1'] }] });

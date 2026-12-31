@@ -3154,11 +3154,10 @@ function threadBrief(ideas) {
 // ---- 0.22.0 要求清单（docs/42-needs.md）：用户提过的每条要求一条，改过的留旧说法，不能删
 const NEEDS_KEY = '__needs';
 const OWN_KEYS = [NEEDS_KEY, THREAD_KEY];
-const NEED_STATES = ['open', 'done', 'dropped'];
+const NEED_STATES = ['open', 'rule', 'done', 'dropped']; // rule：一直要守的规矩，不算没做完
 const MAX_NEEDS = 200;
 const MAX_NEED_BATCH = 40;
 const MAX_NEED_WAS = 8; // 更早的说法在改动记录里
-const MAX_NEED_CELLS = 24;
 const MAX_NEEDS_BYTES = 150_000; // 一个元素最多 200 KB，还要放排图
 const needText = (source, key, em, required, at) => {
   const out = moduleText(source, key, 160, required, at);
@@ -3175,7 +3174,7 @@ function needItems(source) {
     if (!NEED_STATES.includes(item.state)) moduleStop(`${at}.state`, `只认 ${NEED_STATES.join('、')}`);
     const time = (value, field) => Number.isSafeInteger(value) && value >= 0 ? value : moduleStop(field, '由插件填');
     const why = needText(item, 'why', 40, false, `${at}.`);
-    if (item.state !== 'open' && !why.why) moduleStop(`${at}.why`, item.state === 'done' ? 'done 必填：凭什么算做完，写能核对的' : 'dropped 必填：为什么不要了');
+    if (!['open', 'rule'].includes(item.state) && !why.why) moduleStop(`${at}.why`, item.state === 'done' ? 'done 必填：凭什么算做完，写能核对的' : 'dropped 必填：为什么不要了');
     const was = item.was === undefined ? undefined : moduleList(item, 'was', 1, MAX_NEED_WAS, (old, field) => {
       moduleObject(old, field, ['text', 'at']);
       return { ...needText(old, 'text', 60, true, `${field}.`), at: time(old.at, `${field}.at`) };
@@ -3186,26 +3185,49 @@ function needItems(source) {
 }
 // 每条的编号永远不变；早结掉的收起来以后，编号就不等于位置了
 const numbered = items => items.map((item, i) => ({ ...item, n: item.n ?? i + 1 }));
-// 只铺开没做完的，一格一条，从左到右再往下；做完的和不要了的收成一行
-function needsGraph(items, inner) {
-  const cols = Math.max(1, Math.min(4, Math.floor((inner + 48) / 848)));
-  const w = Math.floor((inner - 48 * (cols - 1)) / cols);
-  const open = numbered(items).filter(item => item.state === 'open').map(item => ({ item, n: item.n }));
-  const cells = [];
+// 归总：agent 读懂以后写的一段话、更好的做法、要问用户的；groups 是点开才看的归类。page 上平时只画前三样
+const NEED_SUM = { text: 130, better: 70, ask: 50 };
+const NEED_GROUP = { name: 12, how: 70, view: 50 };
+const longText = (source, key, em, required, at) => {
+  const out = moduleText(source, key, em * 2, required, at);
+  if (out[key] && moduleTextWidth(out[key], 100) > em * 100) moduleStop(`${at}${key}`, `最多 ${em} 个汉字宽（英文约 ${Math.floor(em * 1.8)} 个字母），写短`);
+  return out;
+};
+function needSum(source, items) {
+  if (source.sum === undefined) return undefined;
+  const sum = source.sum;
+  moduleObject(sum, 'summary', ['text', 'better', 'ask', 'groups', 'at']);
+  const known = new Set(items.map(item => item.key));
+  const seen = new Set();
+  const groups = sum.groups === undefined ? undefined : moduleList(sum, 'groups', 1, 8, (group, at) => {
+    moduleObject(group, at, ['name', 'how', 'view', 'ask', 'needs']);
+    if (group.ask !== undefined && typeof group.ask !== 'boolean') moduleStop(`${at}.ask`, 'true 或不写');
+    const needs = moduleList(group, 'needs', 0, MAX_NEEDS, (key, field) => {
+      if (typeof key !== 'string' || seen.has(key)) moduleStop(field, '要求的 key，一条只归一类');
+      seen.add(key);
+      return key;
+    }, `${at}.`).filter(key => known.has(key)); // 收起来的那几条不留空名
+    return { ...longText(group, 'name', NEED_GROUP.name, true, `${at}.`), ...longText(group, 'how', NEED_GROUP.how, true, `${at}.`), ...longText(group, 'view', NEED_GROUP.view, false, `${at}.`),
+      ...(group.ask ? { ask: true } : {}), needs };
+  }, 'summary.');
+  if (!(Number.isSafeInteger(sum.at) && sum.at >= 0)) moduleStop('summary.at', '由插件填');
+  return { ...longText(sum, 'text', NEED_SUM.text, true, 'summary.'), ...longText(sum, 'better', NEED_SUM.better, false, 'summary.'), ...longText(sum, 'ask', NEED_SUM.ask, false, 'summary.'), ...(groups ? { groups } : {}), at: sum.at };
+}
+// 归总以后又新提、改过说法、不要了的
+const needsLate = (items, sum) => sum ? items.filter(item => Math.max(item.at, item.was?.at(-1)?.at ?? 0, item.state === 'dropped' ? item.endAt ?? 0 : 0) > sum.at).length : 0;
+// 平时只画归总那几句；每一条在弹窗里看
+const NEED_LABEL_W = 260;
+function needsGraph(items, sum, inner) {
+  const blocks = [];
   let y = 0;
-  const tall = Math.max(480, inner * 0.3); // 再高整张图就竖过来了；放不下的收进底下那行
-  for (let row = 0; row < Math.min(open.length, MAX_NEED_CELLS); row += cols) {
-    const line = open.slice(row, row + cols).map(({ item, n }, i) => ({ n, key: item.key, x: i * (w + 48), y, w,
-      h: 42 * moduleLines(item.text, 32, w - 64) + (item.was ? 38 : 0), ...(item.was ? { was: true } : {}) }));
-    const h = Math.max(...line.map(cell => cell.h));
-    if (row && y + h > tall) break;
-    cells.push(...line);
-    y += h + 28;
-  }
+  const wide = Math.min(inner, 3300);
+  const put = (kind, x, w, h, gap) => { y += blocks.length ? gap : 0; blocks.push({ kind, x, y, w, h }); y += h; };
+  if (sum) {
+    put('text', 0, wide, 68 * moduleLines(sum.text, 44, wide), 0);
+    for (const kind of ['better', 'ask']) if (sum[kind]) put(kind, NEED_LABEL_W, wide - NEED_LABEL_W, 56 * moduleLines(sum[kind], 38, wide - NEED_LABEL_W), 22);
+  } else put('none', 0, wide, 68, 0);
   const count = state => items.filter(item => item.state === state).length;
-  const [done, dropped, more] = [count('done'), count('dropped'), open.length - cells.length];
-  const foot = done || dropped || more ? { foot: { y, done, dropped } } : {};
-  return { w: inner, h: foot.foot ? y + 34 : Math.max(0, y - 28), cells, more, ...foot };
+  return { w: inner, h: y, blocks, total: items.length, open: count('open'), rules: count('rule'), done: count('done'), dropped: count('dropped'), late: needsLate(items, sum) };
 }
 const needsLeft = items => numbered(items).filter(item => item.state === 'open');
 const needLine = item => `第 ${item.n} 条「${item.text}」`;
@@ -3267,10 +3289,11 @@ function moduleBody(kind, source) {
       return { title: '思路线', ideas, wide, fit: { px: 48 }, graph: threadGraph(ideas, wide - WIDE_PAD) };
     }
     case 'needs': {
-      moduleObject(source, '', ['title', 'items', 'wide', 'fit', 'graph']);
+      moduleObject(source, '', ['title', 'items', 'sum', 'wide', 'fit', 'graph']);
       const items = needItems(source);
+      const sum = needSum(source, items);
       const wide = moduleWide(source) || 1834;
-      return { title: '要求', items, wide, fit: { px: 48 }, graph: needsGraph(items, wide - WIDE_PAD) };
+      return { title: '要求', items, ...(sum ? { sum } : {}), wide, fit: { px: 48 }, graph: needsGraph(items, sum, wide - WIDE_PAD) };
     }
     case 'hero': {
       moduleObject(source, '', ['title', 'sub', 'kicker', 'date', 'stats', 'note', 'wide', 'fit']);
@@ -3863,7 +3886,7 @@ function moduleSummary(data) {
   }
   if (data.kind === 'needs') {
     const items = Array.isArray(data.content?.items) ? data.content.items : [];
-    return `[${label}] 共 ${items.length} 条，没做完 ${needsLeft(items).length} 条`;
+    return `[${label}] ${data.content?.sum ? `${data.content.sum.text} ` : ''}共 ${items.length} 条，没做完 ${needsLeft(items).length} 条`;
   }
   return `[${label}] ${data.content?.title ?? ''}${data.content?.sub ? `；${data.content.sub}` : ''}`;
 }
@@ -3946,8 +3969,14 @@ function moduleMarkdown({ doc_id, data }, lang = 'zh', { omitInternal = false } 
       break;
     }
     case 'needs':
+      if (isObject(c.sum)) {
+        out.push('', t(c.sum.text));
+        if (c.sum.better) list.push(`- ${en ? 'Better way' : '更好的做法'}：${t(c.sum.better)}`);
+        if (c.sum.ask) list.push(`- ${en ? 'For you' : '要问你'}：${t(c.sum.ask)}`);
+        for (const group of c.sum.groups ?? []) list.push(`- **${t(group.name)}**：${t(group.how)}${group.view ? `（${t(group.view)}）` : ''}`);
+      }
       numbered(Array.isArray(c.items) ? c.items : []).forEach(item => {
-        const state = (en ? { open: 'Open', done: 'Done', dropped: 'Dropped' } : { open: '没做完', done: '做完', dropped: '不要了' })[item.state];
+        const state = (en ? { open: 'Open', rule: 'Rule', done: 'Done', dropped: 'Dropped' } : { open: '没做完', rule: '规矩', done: '做完', dropped: '不要了' })[item.state];
         list.push(en ? `- ${item.n}. [${state}] ${t(item.text)}${item.why ? ` (${t(item.why)})` : ''}` : `- ${item.n}. [${state}] ${t(item.text)}${item.why ? `（${t(item.why)}）` : ''}`);
         for (const old of item.was ?? []) list.push(en ? `  - Was: ${t(old.text)}` : `  - 原来：${t(old.text)}`);
       });
@@ -5022,8 +5051,10 @@ function createBoardBackend(host, options = {}) {
       await init(board);
       const thread = await threadView(board, 5);
       const { open } = await commentCounts(board);
-      const left = needsLeft(await needsOn(board)).map(({ n, key, text }) => ({ n, key, text }));
-      return { rules: RECALL_RULES, ...(thread ? { thread } : {}), ...(left.length ? { needsLeft: left } : {}), openComments: open };
+      const { items, sum } = await needsNowOn(board);
+      const left = needsLeft(items).map(({ n, key, text }) => ({ n, key, text }));
+      const keep = items.filter(item => item.state === 'rule').map(item => item.text);
+      return { rules: RECALL_RULES, ...(thread ? { thread } : {}), ...(sum ? { summary: sum } : {}), ...(keep.length ? { keep } : {}), ...(left.length ? { needsLeft: left } : {}), openComments: open };
     });
   }
   async function threadView(board, drops) {
@@ -6777,7 +6808,8 @@ function createBoardBackend(host, options = {}) {
     if (args.op === 'needs') {
       const problem = argProblem(args, ['op', 'session_context'], []);
       if (problem) return problemFailure('INVALID_READ', problem);
-      return { ok: true, op: 'needs', items: numbered(await needsOn(board)) };
+      const { items, sum } = await needsNowOn(board);
+      return { ok: true, op: 'needs', ...(sum ? { summary: sum, ...(needsLate(items, sum) ? { summaryLate: needsLate(items, sum) } : {}) } : {}), items: numbered(items) };
     }
     if (args.op === 'changes') return readChanges(board, args, actorId, session);
     if (args.op !== 'list' && args.op !== 'get') {
@@ -8042,7 +8074,7 @@ function createBoardBackend(host, options = {}) {
   // 0.15.0：所有模块排在一张横着的大图里（docs/39-sheet.md）。agent 只说内容和放哪个分区，位置大小都在这里算
   async function drawModules(board, args, callId) {
     const bad = (field, expected) => argFailure('INVALID_DRAW', field, expected);
-    const problem = argProblem(args, ['sheet', 'modules', 'remove', 'thread', 'needs', 'dryRun', 'session_context'], [
+    const problem = argProblem(args, ['sheet', 'modules', 'remove', 'thread', 'needs', 'summary', 'dryRun', 'session_context'], [
       ['sheet', isObject, '{ zones: [{ key, title, tone? }], arrows? }'],
       ['modules', value => Array.isArray(value) && value.length >= 1 && value.length <= MAX_MODULE_BATCH, `1–${MAX_MODULE_BATCH} 个模块的数组：[{ key, kind, title, … }]`],
       ['remove', value => Array.isArray(value) && value.length >= 1 && value.length <= MAX_COLUMN_MODULES
@@ -8052,7 +8084,7 @@ function createBoardBackend(host, options = {}) {
       ['dryRun', value => typeof value === 'boolean', 'true 或 false'],
     ]);
     if (problem) return bad(problem.field, has(args, 'modules') && /没有这个参数/.test(problem.expected)
-      ? `用 modules 时只认 sheet、modules、remove、thread、needs、notNeeds、dryRun；位置和颜色由插件定` : problem.expected);
+      ? `用 modules 时只认 sheet、modules、remove、thread、needs、notNeeds、summary、dryRun；位置和颜色由插件定` : problem.expected);
     const { seq } = await stats(board);
     const { elements } = await snapshot(board, seq);
     const all = elements.filter(({ data }) => data.type === 'module' && Number.isFinite(data.x) && Number.isFinite(data.y));
@@ -8120,7 +8152,7 @@ function createBoardBackend(host, options = {}) {
     // ---- 思路线：换掉大半旧内容、删掉模块，要先说是更新还是换了想法
     const trail = await threadUpdate(board, args.thread ?? [], { byKey, wanted, removed, tidied, bad });
     if (trail.fail) return trail.fail;
-    const asked = await needsUpdate(board, args.needs ?? [], { byKey, bad });
+    const asked = await needsUpdate(board, args.needs ?? [], args.summary, { byKey, bad });
     if (asked.fail) return asked.fail;
 
     // ---- 分区
@@ -8212,7 +8244,7 @@ function createBoardBackend(host, options = {}) {
     }
     const total = [...list, ...aside.map(doc => doc.data)].filter(item => !OWN_KINDS.includes(item.kind)).length;
     if (total > MAX_COLUMN_MODULES) return limitFailure('BATCH_TOO_LARGE', total, MAX_COLUMN_MODULES);
-    for (const [key, kind, source] of [[NEEDS_KEY, 'needs', asked.items && { items: asked.items }], [THREAD_KEY, 'thread', trail.ideas && { ideas: trail.ideas }]]) {
+    for (const [key, kind, source] of [[NEEDS_KEY, 'needs', asked.source], [THREAD_KEY, 'thread', trail.ideas && { ideas: trail.ideas }]]) {
       if (!source) continue;
       let entry = list.find(item => item.key === key);
       if (!entry) list.push(entry = { key, kind, doc: byKey.get(key) ?? null, zone: null, wide: true, locked: false, x: 0, y: 0 });
@@ -8432,6 +8464,7 @@ function createBoardBackend(host, options = {}) {
       if (missed.length) warnings.push(`「${item.key}」里「${missed.join('、')}」没标状态，会显示成还没到；做完的标 mark: "ok"`);
     }
     if (total > 16) warnings.push(`图里有 ${total} 个模块，太满了；过时的记进思路线再删掉，或收成一行放进时间线`);
+    if (asked.behind) warnings.push(`「要求」${asked.behind === true ? '还没有归总' : `归总以后又变了 ${asked.behind} 条`}：用户平时只看归总那段话。重读整张清单，再用 summary 写一次：合起来要做什么、更好的做法、拿不准的`);
     if (asked.away?.length) warnings.push(`清单满 ${MAX_NEEDS} 条了，最早结掉的第 ${asked.away.join('、')} 条收了起来（板的改动记录里还有），编号不变`);
     for (const key of trail.doubtful) warnings.push(`「${key}」写了 same: true，可旧内容几乎全换了；要是换了想法，补一条 thread 记下旧的和原因`);
     const edge = boxes.length ? boxes.reduce((sum, box) => ({ x: Math.min(sum.x, box.x), y: Math.min(sum.y, box.y),
@@ -8521,11 +8554,13 @@ function createBoardBackend(host, options = {}) {
     const checked = moduleContent(kind, JSON.parse(data).content);
     return checked.ok ? checked.content : null;
   }
-  const needsOn = async board => (await ownContent(board, NEEDS_KEY, 'needs'))?.items ?? [];
+  const needsNowOn = async board => { const own = await ownContent(board, NEEDS_KEY, 'needs'); return { items: own?.items ?? [], sum: own?.sum }; };
+  const needsOn = async board => (await needsNowOn(board)).items;
   // 记要求。返回 { items }（有变化才有）、{ left }（还没做完的）
-  async function needsUpdate(board, entries, { byKey, bad }) {
+  async function needsUpdate(board, entries, summary, { byKey, bad }) {
     const doc = byKey.get(NEEDS_KEY);
-    const before = doc?.data.content?.items ?? (entries.length ? await needsOn(board) : []);
+    const own = doc?.data.content?.items ? doc.data.content : entries.length || summary !== undefined ? await needsNowOn(board) : { items: [] };
+    const before = own.items;
     const now = Date.now();
     const items = new Map(numbered(before).map(item => [item.key, item]));
     let top = Math.max(0, ...[...items.values()].map(item => item.n));
@@ -8550,16 +8585,16 @@ function createBoardBackend(host, options = {}) {
         item.text = text;
       }
       if (entry.why !== undefined) item.why = entry.why; else if (old && old.state !== item.state) delete item.why;
-      if (item.state === 'open') delete item.endAt; else if (old?.state !== item.state) item.endAt = now;
+      if (['open', 'rule'].includes(item.state)) delete item.endAt; else if (old?.state !== item.state) item.endAt = now;
       items.set(entry.key, item);
     }
     const next = [...items.values()];
-    if (!next.length) return {};
+    if (!next.length) return summary === undefined ? {} : { fail: bad('summary', '还没有要求可归总；先用 needs 记') };
     // 满了：最早结掉的收起来（改动记录里还有），没做完的一条不动
     const away = [];
     while (next.length > MAX_NEEDS) {
-      const at = next.findIndex(item => item.state !== 'open');
-      if (at < 0) return { fail: bad('needs', `没做完的最多 ${MAX_NEEDS} 条；做完的标 done，几条说的是一件事就留一条，其余标 dropped 并在 why 写「并到第几条」`) };
+      const at = next.findIndex(item => ['done', 'dropped'].includes(item.state));
+      if (at < 0) return { fail: bad('needs', `没做完的和规矩最多 ${MAX_NEEDS} 条；做完的标 done，几条说的是一件事就留一条，其余标 dropped 并在 why 写「并到第几条」`) };
       away.push(next.splice(at, 1)[0].n);
     }
     // 一个元素装不下时，先省最旧的说法（改动记录里还有），每条至少留一次
@@ -8569,16 +8604,30 @@ function createBoardBackend(host, options = {}) {
       size -= utf8.encode(JSON.stringify(most.was[0])).length + 1;
       most.was = most.was.slice(1);
     }
-    if (entries.length) {
-      const checked = moduleContent('needs', { items: next });
-      if (!checked.ok) {
+    let sum = own.sum;
+    if (summary !== undefined) {
+      if (!isObject(summary)) return { fail: bad('summary', '要是对象：{ text, better?, ask?, groups? }') };
+      if (has(summary, 'at')) return { fail: bad('summary.at', '由插件填') };
+      const stray = (Array.isArray(summary.groups) ? summary.groups : []).flatMap(group => Array.isArray(group?.needs) ? group.needs : []).find(key => !items.has(key));
+      if (stray !== undefined) return { fail: bad('summary.groups', `没有叫「${String(stray).slice(0, 40)}」的要求；有：${[...items.keys()].slice(-40).join('、')}`) };
+      sum = { ...summary, at: now };
+    }
+    if (entries.length || summary !== undefined) {
+      const checked = moduleContent('needs', { items: next, ...(sum ? { sum } : {}) });
+      if (checked.ok) sum = checked.content.sum;
+      else if (checked.field.startsWith('summary')) return { fail: bad(checked.field, checked.expected) };
+      else {
         const hit = /^items\[(\d+)\]\.?(.*)$/.exec(checked.field);
         const index = hit ? entries.findLastIndex(entry => entry.key === next[Number(hit[1])]?.key) : -1;
         return { fail: bad(index < 0 ? 'needs' : `needs[${index}]${hit[2] ? `.${hit[2]}` : ''}`, checked.expected) };
       }
     }
     const left = needsLeft(next).map(({ n, key, text }) => ({ n, key, text }));
-    return { left, away, ...(entries.length && canonicalStringify(before) !== canonicalStringify(next) ? { items: next } : {}) };
+    // 一两条不用归总，看一眼就懂；多了没归总、归总以后又变了，提醒一次
+    const live = next.filter(item => ['open', 'rule'].includes(item.state)).length;
+    const behind = entries.length && summary === undefined ? sum ? needsLate(next, sum) : live > 2 : false;
+    const same = canonicalStringify({ items: before, sum: { ...own.sum, at: 0 } }) === canonicalStringify({ items: next, sum: { ...sum, at: 0 } });
+    return { left, away, behind, ...((entries.length || summary !== undefined) && (!same || needsLate(before, own.sum)) ? { source: { items: next, ...(sum ? { sum } : {}) } } : {}) };
   }
 
   // 记想法。返回 { ideas }（有变化才有）、{ view }（给回话用）、{ doubtful }（说没换想法、其实几乎全换了的）
@@ -8685,7 +8734,7 @@ function createBoardBackend(host, options = {}) {
 
   // N51 + N52：Mermaid 或一组块 → 排好、找空位、一次写上板（docs/14-M4-spec.md 第 4 节）
   async function draw(board, args, callId, session) {
-    if (has(args, 'modules') || has(args, 'remove') || has(args, 'sheet') || has(args, 'thread') || has(args, 'needs')) return drawModules(board, args, callId);
+    if (has(args, 'modules') || has(args, 'remove') || has(args, 'sheet') || has(args, 'thread') || has(args, 'needs') || has(args, 'summary')) return drawModules(board, args, callId);
     const bad = detail => ({ ok: false, errorCode: 'INVALID_DRAW', detail });
     if (!keysFit(args, ['mermaid', 'blocks', 'arrows', 'layout', 'direction', 'place', 'target', 'x', 'y', 'title', 'codeRefs',
       'dryRun', 'session_context'])) return bad('有不认识的参数');
@@ -12614,7 +12663,7 @@ function createBoardBackend(host, options = {}) {
     }
     const unsorted = writing ? (pending ?? []).filter(word => !links.has(word.id)) : [];
     // 只归类、不画别的：随时放行，一次归不完就再给下一批
-    const onlyNeeds = tool === 'board_draw' && (has(args, 'needs') || links.size > 0) && !Object.keys(args).some(name => !['needs', 'session_context', 'dryRun'].includes(name));
+    const onlyNeeds = tool === 'board_draw' && (has(args, 'needs') || links.size > 0) && !Object.keys(args).some(name => !['needs', 'summary', 'session_context', 'dryRun'].includes(name));
     // 图被用户锁住、归不进去的那几句：别的先放行，回话里一直提醒；有新话再试一次
     const stuck = unsorted.length > 0 && unsorted.every(word => Number(word.id.slice(1)) <= (wordStuck.get(session) ?? 0));
     if (unsorted.length && !onlyNeeds && !stuck) {
@@ -12674,9 +12723,9 @@ function createBoardBackend(host, options = {}) {
     const board = getBoard(await keyOf(context));
     return serial(board, async () => {
       await init(board);
-      const items = await needsOn(board);
-      return { total: items.length, left: needsLeft(items).map(({ n, key, text }) => ({ n, key, text })),
-        closed: items.filter(item => item.state !== 'open').slice(-20).map(({ key, text, state }) => ({ key, text, state })) };
+      const { items, sum } = await needsNowOn(board);
+      return { total: items.length, ...(sum ? { summary: sum.text } : {}), rules: items.filter(item => item.state === 'rule').map(({ key, text }) => ({ key, text })), left: needsLeft(items).map(({ n, key, text }) => ({ n, key, text })),
+        closed: items.filter(item => ['done', 'dropped'].includes(item.state)).slice(-20).map(({ key, text, state }) => ({ key, text, state })) };
     });
   }
   const threadPart = async board => { const thread = await threadView(board, 3); return thread ? { thread } : {}; };
@@ -13218,15 +13267,15 @@ function projectRefusalText({ errorCode, project, where }) {
 const RECALL_RULES = [
   '白板是用户看的当前结论、进度和思路。聊天里定了新结论、换了方向、有了进展，就更新白板，不要只在聊天里说。',
   IDEA_RULE,
-  '用户提的每条要求都记进 needs，改了就更新那一条，别只记在心里；说「做完了」之前逐条对一遍。',
+  '用户提的每条要求都记进 needs，改了就更新那一条，别只记在心里；再用 summary 归总成一段话，用户平时只看这段。说「做完了」之前逐条对一遍。',
   '改之前先 board_read 看清现在的板；只改变了的那一块，用同一个 key；不重画，也不在旁边另放一份。',
   `写法记不准就重读手册：${MANUAL_ENTRY} 和 path "board/references/modules.md"。`,
 ];
 const wordTime = at => new Date(at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 const wordLines = ({ words = [], wordsMore }) => words.map(word => `\n${word.id}（${wordTime(word.at)}${word.who === 'task' ? '，别的任务发来的' : ''}）：${word.text}${word.cut ? '……（没显示完，全文用 board_read({ op: "needs" })）' : ''}`).join('')
   + (wordsMore ? `\n还有 ${wordsMore} 句，归完这些再给。` : '');
-const SORT_RULE = '归类用 board_draw：是要求就写 needs: [{ key, text, from: ["m1"] }]，text 写成做完能核对的一句话，一句话里有几条就拆几条；改了之前哪条，用那条的 key 写新的 text（这一批里先提后改的，按先后写两条，key 一样，旧说法才留得住）；做完的标 state: "done" 并在 why 写凭什么；不要了标 "dropped" 写原因；提问、催进度、当场就办完的写进 notNeeds: ["m2"]。可以和要画的内容放在同一次里。拿不准算不算，就算要求。';
-const needsText = needs => !needs?.total ? '清单现在是空的。' : `清单现有 ${needs.total} 条。没做完：${needs.left.map(item => `${item.n}. ${item.text}（key: ${item.key}）`).join('；') || '没有'}。${needs.closed.length ? `做完或不要了：${needs.closed.map(item => `${item.text}（key: ${item.key}）`).join('；')}。` : ''}`;
+const SORT_RULE = '归类用 board_draw：是要求就写 needs: [{ key, text, from: ["m1"] }]，text 写成做完能核对的一句话，一句话里有几条就拆几条；改了之前哪条，用那条的 key 写新的 text（这一批里先提后改的，按先后写两条，key 一样，旧说法才留得住）；做完的标 state: "done" 并在 why 写凭什么；不要了标 "dropped" 写原因；一直要守的规矩（用什么工具、不做什么、谁来审）标 state: "rule"；提问、催进度、当场就办完的写进 notNeeds: ["m2"]。可以和要画的内容放在同一次里。拿不准算不算，就算要求。归完别照抄给用户看：想清楚这句是什么、和已有的怎么合、有没有冲突或更好的做法，在同一次里用 summary: { text, better?, ask?, groups? } 重写归总。';
+const needsText = needs => !needs?.total ? '清单现在是空的。' : `清单现有 ${needs.total} 条。${needs.summary ? `现在的归总：${needs.summary}` : '还没有归总。'}${needs.rules?.length ? `规矩：${needs.rules.map(item => `${item.text}（key: ${item.key}）`).join('；')}。` : ''}没做完：${needs.left.map(item => `${item.n}. ${item.text}（key: ${item.key}）`).join('；') || '没有'}。${needs.closed.length ? `做完或不要了：${needs.closed.map(item => `${item.text}（key: ${item.key}）`).join('；')}。` : ''}`;
 const FREE_RULE = '换了想法别只在原处盖掉：用 board_draw 的 thread 记下旧的那条和放弃的原因。';
 const threadNow = view => (view && (view.on.length || view.ask.length) ? `思路线：${threadLine(view)}放弃过 ${view.dropped} 条。` : '');
 const ideaList = ideas => ideas.map(idea => `${idea.name}${idea.why ? `（${idea.why}）` : ''}`).join('、');
@@ -13237,6 +13286,7 @@ function threadText(thread) {
     + (Array.isArray(dropped) && dropped.length ? `最近放弃：${ideaList(dropped)}；` : '') + '要接着这些想，别把放弃过的当新想法再提。';
 }
 const recallText = recall => `这个任务压缩过上下文，先看这份提要。规矩：${recall.rules.map((rule, i) => `${i + 1}. ${rule}`).join('')}${threadText(recall.thread)}`
+  + (recall.summary ? `用户要的归总起来是：${recall.summary.text}` : '') + (recall.keep?.length ? `一直要守的规矩：${recall.keep.join('；')}。` : '')
   + needsNow(recall.needsLeft) + (recall.openComments ? `还有 ${recall.openComments} 条评论没解决。` : '');
 
 function resultText(tool, result) {
@@ -13292,7 +13342,7 @@ function resultText(tool, result) {
     case 'board_open':
       return `白板已就绪，有 ${result.elementCount} 个元素，当前改动编号 ${result.seq}。` + whichBoardText(result) + (result.recall ? '' : threadText(result.thread)) + staleProgressText(result) + claimableText(result) + MANUAL_FIRST_HINT;
     case 'board_read': {
-      if (result.op === 'needs') return `要求共 ${result.items.length} 条，没做完 ${needsLeft(result.items).length} 条；每条的说法、旧说法和依据见 items。`;
+      if (result.op === 'needs') return `${result.summary ? `归总：${result.summary.text}` : ''}要求共 ${result.items.length} 条，没做完 ${needsLeft(result.items).length} 条；每条的说法、旧说法和依据见 items。${result.summaryLate ? `归总以后又变了 ${result.summaryLate} 条，用 summary 重写。` : ''}`;
       if (result.op === RESUME_OP) {
         const page = result.mode === 'delta' ? `本页 ${result.changes.length} 条改动`
           : `本页 ${result.docs.length} 个文档（仅当前状态，历史覆盖未知）`;

@@ -70,33 +70,48 @@ Small edits, new numbers and added items need nothing.
 
 ## Requirements
 
-A long conversation holds many requirements, and some change later. The list above the idea trail shows what is still open; the user can open each entry to see earlier wording and, in the conversation where they said it, their own words. You record entries in `needs`; the plugin numbers them, and keeps earlier wording.
+The user asks for many things in a long conversation, and changes some. You keep every one in `needs`, and you **digest** them in `summary`. **The board shows only the digest:** one paragraph, a better way if you see one, and a question if only the user can settle something. The single entries, their earlier wording and, in the conversation where they said it, the user's own words are behind a click.
 
 ```json
 board_draw { "needs": [
     { "key": "cups", "text": "Make 120 cups a day, 140 on Fridays", "from": [ "m5", "m8" ] },
+    { "key": "nodeck", "text": "One page, no slides", "from": [ "m6" ], "state": "rule" },
     { "key": "team", "text": "Sell group orders to offices", "from": [ "m6" ], "state": "dropped", "why": "User: minimum order too large" },
     { "key": "sites", "state": "done", "why": "Both schools signed; stall opens Jan 6" } ],
-  "notNeeds": [ "m3" ] }
+  "notNeeds": [ "m3" ],
+  "summary": {
+    "text": "Open one stall at each of the two schools and make 120 cups a day, 140 on Fridays. Write it up on one page.",
+    "better": "Run one school for a week first; if it sells, open the second with half the stock at risk.",
+    "ask": "Who restocks on Fridays, when the extra 20 cups run out?",
+    "groups": [ { "name": "Stalls", "how": "Two schools, 120 cups a day, 140 on Fridays", "view": "Sites are settled; restocking is not", "ask": true, "needs": [ "sites", "cups" ] } ] } }
 ```
 
-| Field | How to use it |
+| `needs` field | How to use it |
 |---|---|
 | `key` | Stable name; send it again to update that entry |
 | `text` | One sentence someone can check when the work is done, up to 60 full-width or about 108 Latin characters. Keep the user's numbers, names and limits |
-| `state` | `open` (default), `done`, or `dropped` |
+| `state` | `open` (default), `rule`, `done`, or `dropped`. `rule` is for what always holds: which tool to use, who reviews, what never to do. It is never counted as unfinished |
 | `why` | One line, up to 40 full-width or about 72 Latin characters. Required for `done`: what shows it, not "finished". Required for `dropped`: the user's reason |
 | `from` | IDs of what the user said, such as `["m12"]`. When `text` changes, pass `from`, or `why` if nobody asked for the change |
 
-- **Sort everything in `words`.** One message with three requirements becomes three entries with the same `from`. Questions, "how is it going" and one-off requests you have already finished go in `notNeeds`. If unsure, treat it as a requirement.
+| `summary` field | How to use it |
+|---|---|
+| `text` | Required, up to 130 full-width or about 234 Latin characters. What the user wants as a whole, in the order it should happen. Merge entries and rephrase; a list of entries strung together is not a digest |
+| `better` | Your assessment, up to 70 full-width or about 126 Latin characters: a better way, or the request improved. Say what changes and why. Omit it if you have nothing real to add |
+| `ask` | Up to 50 full-width or about 90 Latin characters. Two requirements that conflict, or a gap only the user can fill. Omit it otherwise |
+| `groups` | 1–8 of `{ name (12), how (70), view? (50), ask?, needs }`, full-width widths. `how` says how these entries combine, `view` what you think: what comes first, what overlaps, what conflicts. Leave out rules; they get their own line |
+
+- **For each thing the user says, ask:** What is it: something to deliver, a rule, a change to an earlier entry, or neither? How does it fit with what is already there: same thing, narrower, in conflict? Is there a better way? Then update `needs` and write `summary` again in the same call. It replaces the old one, so send it whole.
+- **Sort everything in `words`.** One message with three requirements becomes three entries with the same `from`. Questions, "how is it going", "not yet" and one-off requests you have already finished go in `notNeeds`. If unsure, treat it as a requirement.
 - **A change is not a new entry.** Send the same `key` with the new `text`. If the user asked for something and changed it within the same batch, send two entries with the same `key` in that order, so the earlier wording is kept.
+- **Close entries as soon as they are finished.** If the board shows something as done while its entry is still open, mark it `done` now with what shows it.
 - Entries marked `"who": "task"` came from another task, not from the user directly. Sort them the same way.
-- Up to 40 entries per call and 200 on a board. When the list is full, the plugin puts away the entries closed longest ago; numbers do not change. If all 200 are open, close what is finished, or mark duplicates `dropped` with `why` "merged into #6". `needs` and `notNeeds` can be sent alone, and you can sort a long backlog in several calls. Entries cannot be removed; use `dropped`.
+- Up to 40 entries per call and 200 on a board. When the list is full, the plugin puts away the entries closed longest ago; numbers do not change. If all 200 are open or rules, close what is finished, or mark duplicates `dropped` with `why` "merged into #6". `needs`, `notNeeds` and `summary` can be sent alone, and you can sort a long backlog in several calls; write `summary` in the last one. Entries cannot be removed; use `dropped`.
 - **Before you say "done", read the whole list** with `board_read { "op": "needs" }` and check each entry against the actual result. Mark it `done` with what shows it, and tell the user which entries are still open.
 - If you revert a write that recorded requirements, those messages come back in `words`. Sort them again.
-- If the user locked the sheet or the list, sorting fails with `ELEMENT_LOCKED`. Your other writes then go through and `wordsStuck` counts what is still unsorted. Ask the user to unlock it, then sort.
+- If the user locked the sheet or the list, sorting can fail with `ELEMENT_LOCKED`. Your other writes then go through and `wordsStuck` counts what is still unsorted. Ask the user to unlock it, then sort.
 - Codex and Antigravity do not give the plugin the conversation, so nothing is handed to you there. Record requirements yourself, without `from`.
-- Other tasks and companions that share a project board see your `text`, not the user's own words. Those words stay on this computer and are not written to `docs/board.md`. Your `text` is, so leave out anything private.
+- Other tasks and companions that share a project board see your `text` and `summary`, not the user's own words. Those words stay on this computer and are not written to `docs/board.md`. What you write is, so leave out anything private.
 
 ## Several deliverables: show the order
 
