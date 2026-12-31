@@ -203,3 +203,11 @@ test('手册里思路线的例子能原样写上板；md 快照里有思路线',
   assert.equal((await draw(args)).ok, true);
   assert.match(readFileSync(join(host.workdir, 'docs/board.md'), 'utf8'), /(放弃：|Dropped: )Lowest price in town.*A rival cut theirs to 8/);
 });
+
+test('一次换掉二十块，旧内容一块不少', async t => {
+  const { draw, history } = setup(t);
+  const many = Array.from({ length: 20 }, (_, i) => table(`m${i}`, `第 ${i} 块讲的是价格`, [['价格', '九块九，比旁边便宜三块']]));
+  assert.equal((await draw({ modules: many })).ok, true);
+  assert.equal((await draw({ remove: many.map(item => item.key), thread: [root, { key: 'all', name: '全讲价格', after: 'q', state: 'dropped', why: '没人在意价格', covers: many.map(item => item.key) }] })).ok, true);
+  assert.equal((await history('idea', 'all')).refs.length, 20);
+});

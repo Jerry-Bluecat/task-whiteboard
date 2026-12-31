@@ -8200,7 +8200,7 @@ function createBoardBackend(host, options = {}) {
     const refs = [];
     for (const { idea } of node.live ? [node] : [node, ...inside]) {
       for (const ref of idea.refs ?? []) {
-        if (refs.length >= 12) break;
+        if (refs.length >= 40) break;
         const [row] = await query(board, "SELECT committedAt, data FROM board_changes WHERE seq = ? AND collection = 'elements' AND doc_id = ? AND data IS NOT NULL", [ref.seq, ref.id]);
         const data = row ? JSON.parse(row.data) : null;
         if (data?.type === 'module') refs.push({ key: ref.key, seq: ref.seq, at: row.committedAt, kind: data.kind, content: data.content });
