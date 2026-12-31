@@ -11,7 +11,7 @@
   "command": "任务白板",
   "agent": { "tasks": true, "targets": true, "hostTools": ["history"] },
   "version": "0.23.0",
-  "releaseNotes": "Idea trail: a branching line at the bottom of the board shows which ideas are still pursued, which were dropped and why. Requirements: one short digest of everything you asked for, with a better way when there is one; open it for every entry, its earlier wording and your own words; the agent must sort what you said before it can write. Page through earlier versions of any module. After a long conversation is compacted, the agent gets the rules, ideas and open requirements back. New permissions: compaction notices, and task history, used only to read your messages in the conversation that is using the board; they stay on this computer. Existing boards stay as they are.",
+  "releaseNotes": "Earlier versions now sit under the module they belonged to. What is no longer wanted is crossed out with the reason; a line that was kept is marked, and a line on the board leads from it to the new module that grew out of it. This replaces the branching trail along the bottom of the board. The agent has to quote the source, and the plugin checks the quote. A board drawn with 0.22.0 changes the next time an agent draws on it, and no idea is lost. No new permissions.",
   "minCindyVersion": "0.1.160",
   "entry": "main.js",
   "launch": "resident",

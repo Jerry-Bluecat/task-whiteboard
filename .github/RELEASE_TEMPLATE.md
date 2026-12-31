@@ -1,21 +1,18 @@
-# Task Whiteboard v0.23.0 · Nothing you asked for gets lost
+# Task Whiteboard v0.23.0 · See what each new idea grew out of
 
-In a long conversation, requests slip away and new ideas overwrite old ones. This version keeps both on the board.
+Earlier versions used to end up in a separate trail at the bottom of the board. Now they stay with the module they belong to.
 
 ## Highlights
 
-- **Requirements.** One short paragraph on the board sums up everything you asked for, with a better way when the agent sees one. Click it for every requirement, its earlier wording and your own words.
-- **Idea trail.** A branching line shows which ideas are still pursued, which were dropped and why.
-- **Reminder after compaction.** When Cindy compacts a long conversation, the agent gets the rules, ideas and open requirements back before it can write.
-- **Order first.** Ask for several things at once and the agent shows what comes first and why, then re-ranks when you add one.
-- Page through earlier versions of any block.
+- **Earlier versions under their module.** What is no longer wanted is crossed out with the reason. A line that was kept is marked.
+- **Lines to what grew out of them.** A new module shows which line it came from. The agent has to quote the source, and the plugin checks the quote.
+- **A quieter board.** The trail along the bottom is gone. One line opens the full list of ideas.
 
-## New permissions
-
-Cindy asks you to approve two when you update: compaction notices, and task history. Cindy offers history as one permission for all tasks. The plugin uses it only to read your messages in the conversation that is using the board, and keeps them on your computer.
+This version needs no new permissions.
 
 ## Good to know
 
+- A board drawn with 0.22.0 changes the next time an agent draws on it. No idea is lost. Older boards do not record where a module came from, so lines appear only from now on, or when the agent adds the source.
 - Codex and Antigravity do not share the conversation or report compaction. There the agent records requirements by itself.
 - The agent decides what counts as a requirement, so glance over the list now and then.
 - Automated tests run on Windows. The plugin has not been tried in Cindy on a Windows PC yet, so please report what you find.
