@@ -163,12 +163,16 @@ test('没写来处：想法接着哪条，就从那条的模块连；放弃的�
   assert.equal((await draw({ sheet: board3, modules: [story, work], thread: [root, { key: 'a', name: '老故事', after: 'q', covers: ['story'] }, { key: 'b', name: '起来干活', after: 'a', covers: ['work'] }] })).ok, true);
   let now = (await modules()).get('__thread').data.content;
   assert.deepEqual([now.links, now.marks.find(mark => mark.key === 'work').from], [[{ from: 'story', to: 'work' }], { key: 'story', title: story.title }]);
-  assert.equal((await draw({ thread: [{ key: 'q2', name: '叫什么名字' }, { key: 'n1', name: '青禾', after: 'q2', state: 'dropped', why: '有人注册了' }] })).ok, true);
+  const adrift = await draw({ thread: [{ key: 'q2', name: '叫什么名字' }, { key: 'n1', name: '青禾', after: 'q2', state: 'dropped', why: '有人注册了' }] });
+  assert.match(adrift.warnings.join(), /「青禾」没有地方贴.*covers/);
   now = (await modules()).get('__thread').data.content;
   assert.equal(now.graph.loose, 1);
+  assert.equal((await draw({ thread: [{ key: 'n1', covers: ['story'] }] })).ok, true);
+  now = (await modules()).get('__thread').data.content;
+  assert.deepEqual([now.graph.loose, now.marks.find(mark => mark.key === 'story').tail[0].name], [0, '青禾']);
   assert.equal((await draw({ remove: ['work'], modules: [{ ...table('sit', '第一步，坐下', [['开头', '全场惊呼']]), zone: 'new' }], thread: [{ key: 'b', state: 'dropped', why: '太凶' }, { key: 'c', name: '第一步坐下', after: 'b', covers: ['sit'] }] })).ok, true);
   now = (await modules()).get('__thread').data.content;
-  assert.deepEqual([now.marks.map(mark => [mark.key, mark.tail?.[0].name]), now.links], [[['sit', '起来干活']], undefined], '删掉的贴到替它的那块');
+  assert.deepEqual([now.marks.map(mark => [mark.key, mark.tail?.[0].name]).sort(), now.links], [[['sit', '起来干活'], ['story', '青禾']], undefined], '删掉的贴到替它的那块');
 });
 
 test('0.22 的老板：想法一条不丢，写一次就换成新画法', async t => {

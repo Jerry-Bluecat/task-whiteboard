@@ -54,7 +54,7 @@ board_draw { "thread": [
 | `after` | The idea it grew out of. Omit it to open a new question; then `name` is the question. It cannot be changed later |
 | `state` | `on` (default) being pursued, `dropped` given up, `ask` waiting for the user. `done` marks a question as settled, for entries without `after` only; the dropped ideas stay under the module you kept |
 | `why` | One line, up to 20 full-width or about 36 Latin characters. Required for `dropped`: the real reason, in the user's words if they gave it. If you do not know, ask or write "reason not given"; do not invent one |
-| `covers` | Keys of the modules that show this idea. When it is dropped or its module goes to another idea, the plugin keeps what those modules said |
+| `covers` | Keys of the modules that show this idea. When it is dropped or its module goes to another idea, the plugin keeps what those modules said. A dropped idea is shown under that module, so an option that never had a module of its own should name the module of the option you kept |
 
 **Say what kind of change it is.** When a call takes away most of a module's old text, or removes a module, do one of these. Otherwise nothing is written and you get `IDEA_CHANGE_UNDECLARED`:
 

@@ -3102,11 +3102,11 @@ function splitMarks({ ideas, splits, modules, olds }) {
     return near.length === 1 ? alive(near[0])[0] : null;
   };
   const homes = new Map();
-  let loose = 0;
+  const loose = [];
   for (const node of nodes.values()) {
     if (node.idea.state !== 'dropped') continue;
     const home = homeOf(node);
-    if (home === null) { loose += 1; continue; }
+    if (home === null) { loose.push(node.idea); continue; }
     if (!homes.has(home)) homes.set(home, []);
     homes.get(home).push(node.idea);
   }
@@ -8567,6 +8567,8 @@ function createBoardBackend(host, options = {}) {
     if (total > 16) warnings.push(`图里有 ${total} 个模块，太满了；过时的用 thread 记下原因再删掉，或收成一行放进时间线`);
     if (asked.behind) warnings.push(`「要求」${asked.behind === true ? '还没有归总' : `归总以后又变了 ${asked.behind} 条`}：用户平时只看归总那段话。重读整张清单，再用 summary 写一次：合起来要做什么、更好的做法、拿不准的`);
     if (asked.away?.length) warnings.push(`清单满 ${MAX_NEEDS} 条了，最早结掉的第 ${asked.away.join('、')} 条收了起来（板的改动记录里还有），编号不变`);
+    const adrift = drawn.loose.filter(idea => (args.thread ?? []).some(entry => entry.key === idea.key));
+    if (adrift.length && spots.size) warnings.push(`放弃的「${adrift.map(idea => idea.name).join('、')}」没有地方贴，用户在图上看不到；给它写 covers，指到它说的那块（没被选中的方案指到选中的那块）`);
     for (const key of trail.doubtful) warnings.push(`「${key}」写了 same: true，可旧内容几乎全换了；要是换了想法，补一条 thread 记下旧的和原因`);
     const edge = boxes.length ? boxes.reduce((sum, box) => ({ x: Math.min(sum.x, box.x), y: Math.min(sum.y, box.y),
       r: Math.max(sum.r, box.x + box.w), b: Math.max(sum.b, box.y + box.h) }), { x: Infinity, y: Infinity, r: -Infinity, b: -Infinity }) : null;
