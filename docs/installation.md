@@ -12,9 +12,9 @@
 
 | File | Use it when |
 |---|---|
-| `task-whiteboard-0.22.0.cindy` | You work only in Cindy |
-| `task-whiteboard-macos-0.22.0.zip` | You also want the board in Codex or Antigravity on a Mac. It includes the `.cindy` file |
-| `task-whiteboard-windows-0.22.0.zip` | The same for Windows |
+| `task-whiteboard-0.23.0.cindy` | You work only in Cindy |
+| `task-whiteboard-macos-0.23.0.zip` | You also want the board in Codex or Antigravity on a Mac. It includes the `.cindy` file |
+| `task-whiteboard-windows-0.23.0.zip` | The same for Windows |
 | `SHA256SUMS.txt` | You want to check that the downloads are complete |
 
 To check a download, put it in the same folder as `SHA256SUMS.txt` and run:
@@ -27,7 +27,7 @@ Each file you downloaded should show `OK`. On Windows, run `Get-FileHash FILE` i
 
 ## Install in Cindy
 
-1. Open `task-whiteboard-0.22.0.cindy`. On Windows, if double-clicking does nothing, drag the file onto the Cindy shortcut.
+1. Open `task-whiteboard-0.23.0.cindy`. On Windows, if double-clicking does nothing, drag the file onto the Cindy shortcut.
 2. Confirm the installation in Cindy.
 3. Open a conversation and click **Task Whiteboard** next to the message box.
 

@@ -815,7 +815,7 @@ test('P0 manual discovery: board_open and handoff text carry the manual entry an
 
 test('P0 manual pages and tool descriptions point to the manual for every covered entry', () => {
   const ghost = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'ghost.json'), 'utf8'));
-  assert.equal(ghost.version, '0.22.0');
+  assert.equal(ghost.version, '0.23.0');
   const tools = new Map((ghost.tools ?? []).map(tool => [tool.name, tool]));
   for (const name of ['board_open', 'board_progress', 'board_checkpoint', 'board_comment_reply', 'board_comment_action', 'board_export']) {
     const tool = tools.get(name);

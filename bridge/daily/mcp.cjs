@@ -36,7 +36,7 @@ function localGrantFor(client, project, stateDir) {
   }
 }
 
-const SERVER_VERSION = '0.22.0';
+const SERVER_VERSION = '0.23.0';
 const MAX_WIRE_BYTES = 64 * 1024;
 const REQUEST_ID_RE = /^[a-zA-Z0-9_-]{8,48}$/;
 const ELEMENT_ID_RE = /^e[1-9]\d*$/;
@@ -44,7 +44,7 @@ const ELEMENT_ID_RE = /^e[1-9]\d*$/;
 const SOCKET_TIMEOUT_MS = 23_000;
 
 const LOCAL_MANUAL = [
-  '# Task Whiteboard External Client Manual (0.22.0)',
+  '# Task Whiteboard External Client Manual (0.23.0)',
   '',
   'These tools let a local external client (Codex / AGY) access the same Cindy Task Whiteboard per project. You can read plain text, create new text blocks, and update text blocks **created by this client** by version. You cannot delete elements or touch comments, attachments, file cards, code locations, or takeover state; the progress zone is read-only when explicitly enabled by the user and can never be modified here.',
   '',

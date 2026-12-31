@@ -354,7 +354,7 @@ function createFakeHost() {
     }
   }
 
-  // 假的 Cindy 对话记录（0.22.0 要求清单）：字段、排序、from、游标和每页 64 KB 的预算照真的来
+  // 假的 Cindy 对话记录（0.23.0 要求清单）：字段、排序、from、游标和每页 64 KB 的预算照真的来
   const chats = new Map();
   const say = (session, text, { origin, agentMeta, ...extra } = {}) => {
     const list = chats.get(session) ?? chats.set(session, []).get(session);
@@ -399,6 +399,13 @@ function createFakeHost() {
     get clipboard() { return clipboard; },
     get peakFsWrites() { return peakFsWrites; },
     get lastCommitTime() { return lastCommitTime; },
+    // 测试用：把板上某个元素改成旧版存下的样子
+plant(id, data) {
+      for (const db of databases.values()) {
+        if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'board_docs'").get()) continue;
+        db.prepare("UPDATE board_changes SET data = ? WHERE seq = (SELECT MAX(seq) FROM board_changes WHERE collection = 'elements' AND doc_id = ?)").run(JSON.stringify(data), id);
+      }
+    },
     failNextBatch() { failBatch = true; },
     failFsWrites() { failWrites = true; },
     failNextLibraryDelete() { failLibraryDelete = true; },

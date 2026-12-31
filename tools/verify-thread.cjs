@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// End-to-end headless browser verification & visual capture for 0.22.0 Idea Trail (思路线) & History Preview.
+// End-to-end headless browser verification & visual capture for 0.23.0 Idea Trail (思路线) & History Preview.
 // Uses Playwright's dedicated chrome-headless-shell + simulated host work/agy-preview/task-host.cjs.
 // Saves screenshots to ../../work/thread022/shots/ for visual inspection.
 

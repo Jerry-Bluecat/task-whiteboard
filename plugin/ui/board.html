@@ -12895,8 +12895,11 @@ function sheetTitled(content) { return content.zones.some((zone) => Boolean(zone
 function sheetZoneW(content) { return sheetTitled(content) ? SHEET.col + SHEET.inset * 2 : SHEET.col; }
 function sheetZoneX(content, i) { return SHEET.pad + i * (sheetZoneW(content) + (sheetTitled(content) ? SHEET.gutter : SHEET.plainGutter)); }
 function sheetZonesW(content) { return content.zones.length ? sheetZoneX(content, content.zones.length - 1) + sheetZoneW(content) - SHEET.pad : 0; }
-// items：{ kind, zone, wide, w, h, locked, x, y }，同一分区里按给的顺序从上往下；直接改 x、y。锁定的不动，同分区的绕开它
+// items：{ kind, zone, wide, w, h, up, down, locked, x, y }，同一分区里按给的顺序从上往下；直接改 x、y。锁定的不动，同分区的绕开它
+// up、down：卡片上面「来自」那条、下面旧版那条占的高；y 仍是卡片自己的顶边
 function layoutSheet(content, x, y, items) {
+  const over = (item) => item.up || 0;
+  const full = (item) => over(item) + item.h + (item.down || 0);
   const titled = sheetTitled(content);
   const w = content.inner + SHEET.pad * 2;
   const put = (item, left, top) => { if (!item.locked) { item.x = Math.round(left); item.y = Math.round(top); } };
@@ -12911,7 +12914,7 @@ function layoutSheet(content, x, y, items) {
   }
   const start = y + top + (titled ? SHEET.head : 0);
   const stacks = content.zones.map((zone) => items.filter((item) => item.kind !== "hero" && item.kind !== "decide" && !item.wide && item.zone === zone.key));
-  const tall = (list) => list.reduce((sum, item) => sum + item.h, 0) + SHEET.gap * Math.max(0, list.length - 1);
+  const tall = (list) => list.reduce((sum, item) => sum + full(item), 0) + SHEET.gap * Math.max(0, list.length - 1);
   let inner = Math.max(0, ...stacks.map(tall));
   stacks.forEach((list, i) => {
     const left = x + sheetZoneX(content, i) + (titled ? SHEET.inset : 0);
@@ -12920,10 +12923,10 @@ function layoutSheet(content, x, y, items) {
     const gap = SHEET.gap + (fixed.length || list.length < 2 ? 0 : Math.min(SHEET.spread, Math.floor((inner - tall(list)) / (list.length - 1))));
     let at = start;
     for (const item of list) {
-      if (item.locked) { at = Math.max(at, item.y + item.h + gap); continue; }
-      for (let hit; (hit = fixed.find((other) => at < other.y + other.h + gap && other.y < at + item.h + gap)); ) at = hit.y + hit.h + gap;
-      put(item, left, at);
-      at += item.h + gap;
+      if (item.locked) { at = Math.max(at, item.y - over(item) + full(item) + gap); continue; }
+      for (let hit; (hit = fixed.find((other) => at < other.y - over(other) + full(other) + gap && other.y - over(other) < at + full(item) + gap)); ) at = hit.y - over(hit) + full(hit) + gap;
+      put(item, left, at + over(item));
+      at += full(item) + gap;
     }
     if (fixed.length) inner = Math.max(inner, at - gap - start);
   });
@@ -12948,6 +12951,92 @@ function pushAside(area, box, others) {
     else next.y = hit.y + hit.h + gap;
   }
   return { x: Math.round(next.x), y: Math.round(next.y) };
+}
+// 从旧模块拆到新模块的线。只走分区之间的空道和分区上下的横道，所以不穿过卡片；同一个出处的几条合成一根再分叉
+// links：{ from, y?, to }，y 从出处卡片的底边往下算（旧版那条里的一行），没有就从卡片正中出来
+function sheetLinks(content, x, y, grid, items, links) {
+  const last = content.zones.length - 1;
+  const zoneOf = (item) => content.zones.findIndex((zone) => zone.key === item.zone);
+  const spots = new Map(items.filter((item) => !item.wide && zoneOf(item) >= 0).map((item) => [item.key, item]));
+  const nets = new Map();
+  for (const link of links) {
+    const a = spots.get(link.from);
+    const b = spots.get(link.to);
+    if (!a || !b || a === b) continue;
+    const i = zoneOf(a);
+    const j = zoneOf(b);
+    const right = j >= i;
+    const out = right ? i : i - 1;
+    const into = j > i ? j - 1 : j;
+    const id = [link.from, link.y ?? "", right].join("/");
+    if (!nets.has(id)) nets.set(id, { x: right ? a.x + a.w : a.x, y: a.y + (link.y === undefined ? a.h / 2 : a.h + link.y), out, ends: [] });
+    nets.get(id).ends.push({ link, into, x: j > i ? b.x : b.x + b.w, y: b.up ? b.y - b.up / 2 : b.y + Math.min(40, b.h / 2) });
+  }
+  const list = [...nets.values()];
+  // 空道：第 g 道在第 g 个分区右边，-1 是最左边那道。横道：分区上面一条、下面一条
+  const lanes = new Map();
+  const join = (name, net) => { if (!lanes.has(name)) lanes.set(name, []); if (!lanes.get(name).includes(net)) lanes.get(name).push(net); };
+  const topY = y + grid[0] - SHEET.under / 2;
+  const endY = y + grid[0] + grid[1] + SHEET.band / 2;
+  for (const net of list) {
+    const far = net.ends.filter((end) => end.into !== net.out);
+    const cost = (level) => Math.abs(net.y - level) + far.reduce((sum, end) => sum + Math.abs(end.y - level), 0);
+    net.band = cost(topY) <= cost(endY) ? "top" : "end";
+    join(net.out, net);
+    for (const end of far) join(end.into, net);
+    if (far.length) join(net.band, net);
+  }
+  const place = (name, net) => {
+    const all = lanes.get(name);
+    const k = all.indexOf(net);
+    if (typeof name !== "number") return (name === "top" ? topY : endY) + (k - (all.length - 1) / 2) * Math.min(14, 44 / all.length);
+    const l = name < 0 ? x : x + sheetZoneX(content, name) + sheetZoneW(content);
+    const r = name < 0 || name === last ? l + SHEET.pad : x + sheetZoneX(content, name + 1);
+    return (l + r) / 2 + (k - (all.length - 1) / 2) * Math.min(26, (r - l - 12) / all.length);
+  };
+  const route = (net, end) => {
+    const a = place(net.out, net);
+    const points = [[net.x, net.y], [a, net.y]];
+    if (end.into !== net.out) {
+      const level = place(net.band, net);
+      const b = place(end.into, net);
+      points.push([a, level], [b, level], [b, end.y]);
+    } else points.push([a, end.y]);
+    points.push([end.x, end.y]);
+    return points.map((point) => point.map(Math.round));
+  };
+  const clashes = () => {
+    const flat = [];
+    const tall = [];
+    list.forEach((net, n) => net.ends.forEach((end) => route(net, end).forEach((point, k, points) => {
+      if (!k) return;
+      const [p, q] = [points[k - 1], point];
+      if (p[1] === q[1]) flat.push([n, p[1], Math.min(p[0], q[0]), Math.max(p[0], q[0])]);
+      else tall.push([n, p[0], Math.min(p[1], q[1]), Math.max(p[1], q[1])]);
+    })));
+    let sum = 0;
+    for (const [n, level, l, r] of flat) {
+      for (const [m, at, t, b] of tall) if (n !== m && at > l && at < r && level > t && level < b) sum += 1;
+      for (const [m, other, p, q] of flat) if (n < m && Math.abs(level - other) < 8 && l < q && p < r) sum += 3;
+    }
+    return sum;
+  };
+  // 每条道里谁在左谁在右：两两换着试，交叉变少就留下
+  let best = clashes();
+  for (let round = 0, moved = true; moved && best && round < 4; round++) {
+    moved = false;
+    for (const all of lanes.values()) {
+      for (let p = 0; p < all.length; p++) {
+        for (let q = p + 1; q < all.length; q++) {
+          [all[p], all[q]] = [all[q], all[p]];
+          const now = clashes();
+          if (now < best) { best = now; moved = true; } else [all[p], all[q]] = [all[q], all[p]];
+        }
+      }
+    }
+  }
+  return list.flatMap((net) => net.ends.map((end) => ({ from: end.link.from, ...(end.link.y === undefined ? {} : { y: end.link.y }), to: end.link.to, gutters: [...new Set([net.out, end.into])],
+    points: route(net, end).filter((point, k, points) => !k || point[0] !== points[k - 1][0] || point[1] !== points[k - 1][1]) })));
 }
 /* sheet-layout:end */
 

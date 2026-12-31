@@ -30,89 +30,158 @@ const cheap = table('pitch', '便宜是第一眼的理由', [['价格', '九块�
 const night = table('pitch', '晚上八点没人卖这个', [['人群', '高三和考研的'], ['地方', '晚自习课间，走路两分钟']]);
 const root = { key: 'q', name: '主打什么' };
 
-const width = (text, px, bold) => M.moduleTextWidth(text ?? '', px, bold);
-// 排出来的图要成立：字不压字、不出界；弯线不穿过别人的字；时间从左到右
-function soundGraph(graph, name) {
-  const boxes = graph.nodes.map(node => {
-    const text = node.kind === 'more' ? `更早放弃的 ${node.n} 条` : node.text;
-    if (!text) return { node, l: node.x - 14, r: node.x + 14, t: node.y - 14, b: node.y + 14 };
-    const w = Math.max(width(text, 40, true), width(node.sub, 32));
-    if (['root', 'step', 'passed', 'title'].includes(node.kind)) return { node, l: node.x - 14, r: node.x - 14 + width(text, 40, true), t: node.y - 76, b: node.y - 26 };
-    if (node.kind === 'ask') return { node, l: node.x - 20, r: node.x + 28 + w, t: node.y - 56, b: node.y + (node.sub ? 56 : 14) };
-    return { node, l: node.x + 38, r: node.x + 38 + w, t: node.y - 26, b: node.y + (node.sub ? 66 : 24) };
-  });
-  for (const [i, a] of boxes.entries()) {
-    assert.ok(a.l >= -1 && a.r <= graph.w + 1 && a.t >= 0 && a.b <= graph.h + 1, `${name}：${a.node.id} 出界 ${JSON.stringify(a)}`);
-    for (const b of boxes.slice(i + 1)) {
-      if (a.node.id === b.node.id && !(a.node.text && b.node.text)) continue;
-      assert.ok(a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t, `${name}：${a.node.id} 压到 ${b.node.id} ${JSON.stringify([a, b])}`);
-    }
-  }
-  for (const line of graph.lines) {
-    const [[x1, y1], [x2, y2]] = [line.from, line.to];
-    for (const box of boxes) {
-      const hit = Math.max(x1, x2) > box.l + 1 && Math.min(x1, x2) < box.r - 1 && Math.max(y1, y2) > box.t + 1 && Math.min(y1, y2) < box.b - 1;
-      const own = (box.node.x === x2 && box.node.y === y2) || (box.node.x === x1 && box.node.y === y1) || !box.node.text;
-      assert.ok(!hit || own, `${name}：线 ${JSON.stringify(line)} 穿过 ${box.node.id}`);
-    }
-  }
-}
-const at = 1798600000000;
-const idea = (key, after, state = 'on', why, name = `想法 ${key}`) => ({ key, name, ...(after ? { after } : {}), state, ...(why ? { why } : state === 'dropped' ? { why: '当时没写为什么' } : {}), at });
 
-test('定下来的问题留在图上：新的在上，宽窄都不压字；太多了放弃的收成一条，一条不丢', () => {
-  const longest = '一二三四五六七八九十一二三四五六';
-  const pack = (count, drops) => Array.from({ length: count }, (_, i) => [
-    { ...idea(`q${i}`, null, 'done', null, longest), at: at + i * 1000 },
-    ...Array.from({ length: drops }, (_, j) => idea(`q${i}d${j}`, `q${i}`, 'dropped', longest + '七八九十', longest)),
-    idea(`q${i}on`, `q${i}`, 'on', longest + '七八九十', longest)]).flat();
-  const open = [idea('o', null, 'on', null, '还在想的'), idea('o1', 'o', 'dropped', '太贵'), idea('o2', 'o', 'on', '先试这条')];
-  for (const inner of [1762, 2200, 2700, 3686]) {
-    for (const [count, drops] of [[1, 0], [1, 1], [1, 6], [2, 3], [5, 1], [12, 2]]) {
-      for (const more of [[], open]) {
-        const ideas = [...pack(count, drops), idea('q0also', 'q0', 'on', '两个都留'), ...more];
-        const graph = M.threadGraph(ideas, inner);
-        soundGraph(graph, `${inner} 宽，${count} 个定了的，各放弃 ${drops} 条${more.length ? '，还有在想的' : ''}`);
-        const shown = new Set(graph.nodes.flatMap(node => node.ids ?? [node.id]));
-        for (const item of ideas) if (item.state === 'dropped') assert.ok(shown.has(item.key), `${inner}/${count}/${drops}：${item.key} 看不到了`);
-        assert.ok(shown.has(`q${count - 1}`), '最近定的要在');
+const at = 1798600000000;
+// 线走得对：两头接在卡片边上，中间不碰任何卡片（连同上面的「来自」、下面的旧版），不出图
+function soundLinks(content, sheet, items, links, paths, name) {
+  assert.equal(paths.length, links.length, `${name}：少了线`);
+  for (const path of paths) {
+    const [a, b] = [path.from, path.to].map(key => items.find(item => item.key === key));
+    const [start, end] = [path.points[0], path.points.at(-1)];
+    assert.ok([a.x, a.x + a.w].includes(start[0]) && start[1] >= a.y - 1 && start[1] <= a.y + a.h + a.down + 1, `${name}：起点不在 ${a.key} 边上`);
+    assert.ok([b.x, b.x + b.w].includes(end[0]) && end[1] >= b.y - b.up - 1 && end[1] <= b.y + b.h, `${name}：终点不在 ${b.key} 边上`);
+    for (let i = 1; i < path.points.length; i++) {
+      const [[x1, y1], [x2, y2]] = [path.points[i - 1], path.points[i]];
+      assert.ok(x1 === x2 || y1 === y2, `${name}：有斜线`);
+      assert.ok(Math.min(x1, x2) >= 0 && Math.max(x1, x2) <= sheet.w && Math.min(y1, y2) >= 0 && Math.max(y1, y2) <= sheet.h, `${name}：线出图了 ${JSON.stringify(path.points)}`);
+      for (const item of items) {
+        const hit = Math.max(x1, x2) > item.x + 1 && Math.min(x1, x2) < item.x + item.w - 1 && Math.max(y1, y2) > item.y - item.up + 1 && Math.min(y1, y2) < item.y + item.h + item.down - 1;
+        assert.ok(!hit, `${name}：${path.from}→${path.to} 穿过 ${item.key}`);
       }
     }
   }
-  const [first, second] = M.threadGraph(pack(2, 1), 3686).nodes.filter(node => node.kind === 'title');
-  assert.deepEqual([first.id, first.y < second.y], ['q1', true]);
-});
+}
 
-test('思路线：两个问题、三条在走的，放得下时都写出来', () => {
-  const ideas = [idea('q', null, 'on', null, '新茶主打什么'), idea('a', 'q', 'dropped', '隔壁降到八块，拼不过', '四种学生价套餐'), idea('t1', 'q', 'on', null, '先问四十个学生'), idea('t2', 't1', 'on', null, '先定人群再定卖点'),
-    idea('b', 't2', 'dropped', '老牌子已经讲过同样的', '五种健康说法'), idea('c', 't2', 'dropped', null, '三个办公室场景'), idea('d', 't2', 'on', '试过家庭装，已去掉', '晚自习 · 喝了不犯困'), idea('e', 'd', 'dropped', null, '另外二十个口号'),
-    idea('s', 'd', 'dropped', null, '打卡纸 · 换过五种玩法'), idea('v', 't2', 'on', '一直保留', '开学礼盒 · 只在九月卖'), idea('r', 't2', 'on', '各有两种做法', '备选 · 图书馆、宿舍'),
-    idea('m', null, 'on', null, '包装写哪句'), idea('m1', 'm', 'on', null, '喝一口就清醒'), idea('m2', 'm1', 'on', null, '今晚先学到这里'), idea('mx', 'm2', 'dropped', '“都怕失眠”不成立', '零咖啡因'), idea('m3', 'm2', 'ask', '推荐“不熬夜”', '包装文案 · 等你定')];
-  const graph = M.threadGraph(ideas, 3686);
-  soundGraph(graph, '样图');
-  assert.deepEqual(new Set(graph.nodes.map(node => node.id)), new Set(ideas.map(item => item.key)));
-  assert.ok(graph.h < 1100, `太高 ${graph.h}`);
-  assert.equal(graph.nodes.find(node => node.id === 'm3' && node.text).kind, 'ask');
-  if (process.env.THREAD_SAMPLE) require('node:fs').writeFileSync(process.env.THREAD_SAMPLE, JSON.stringify({ ideas, graph }, null, 1));
-});
-
-test('思路线：随便长都不重叠、不出界', () => {
-  let seed = 7;
+test('连线随便拆都不穿过卡片、不出图；同一个出处合成一根', () => {
+  let seed = 11;
   const rand = n => (seed = (seed * 48271) % 2147483647) % n;
-  for (let round = 0; round < 400; round++) {
-    const ideas = [];
-    const count = 1 + rand(round % 10 ? 24 : 120);
-    let ends = 0;
-    for (let i = 0; i < count; i++) {
-      const roots = ideas.filter(item => !item.after).length;
-      const after = !i || (roots < 4 && !rand(14)) ? null : ideas[rand(ideas.length)].key;
-      const state = after === null ? 'on' : ends < 7 && !rand(4) ? (rand(3) ? 'on' : 'ask') : 'dropped';
-      if (state !== 'dropped') ends += 1;
-      const text = n => '想法换了又换这一条讲的是客户真正在意的那件事情到底是什么'.slice(0, 1 + rand(n));
-      ideas.push(idea(`k${i}`, after, state, rand(3) || state === 'dropped' ? text(20) : null, text(16)));
+  for (let round = 0; round < 600; round++) {
+    const count = 2 + rand(3);
+    const content = { zones: Array.from({ length: count }, (_, i) => ({ key: `z${i}`, title: round % 5 ? `分区 ${i}` : '' })) };
+    if (!(round % 5)) content.zones.forEach(zone => delete zone.title);
+    content.inner = M.sheetZonesW(content) + (rand(4) ? 0 : 500);
+    const items = content.zones.flatMap((zone, i) => Array.from({ length: 1 + rand(6) }, (_, k) => ({ key: `m${i}-${k}`, kind: 'table', zone: zone.key, wide: false, locked: false, x: 0, y: 0, w: 800, h: 120 + rand(400), up: 0, down: rand(3) ? 0 : 100 + rand(200) })));
+    if (rand(2)) items.push({ key: 'top', kind: 'hero', w: content.inner, h: 200, x: 0, y: 0, up: 0, down: 0 });
+    if (rand(2)) items.push({ key: 'way', kind: 'flow', wide: true, w: content.inner, h: 300, x: 0, y: 0, up: 0, down: 0 });
+    const cells = items.filter(item => item.zone);
+    const links = [];
+    for (let n = 1 + rand(8); n > 0; n--) {
+      const [a, b] = [cells[rand(cells.length)], cells[rand(cells.length)]];
+      if (a === b || links.some(link => link.to === b.key)) continue;
+      b.up = 54;
+      links.push({ from: a.key, to: b.key, ...(a.down && rand(2) ? { y: 40 } : {}) });
     }
-    for (const inner of [1762, 2720, 3686]) soundGraph(M.threadGraph(ideas, inner), `第 ${round} 组 宽 ${inner}`);
+    const sheet = M.layoutSheet(content, 0, 0, items);
+    soundLinks(content, sheet, items, links, M.sheetLinks(content, 0, 0, sheet.grid, items, links), `第 ${round} 组`);
+    for (const zone of content.zones) {
+      const stack = items.filter(item => item.zone === zone.key).sort((a, b) => a.y - b.y);
+      stack.forEach((item, i) => assert.ok(!i || item.y - item.up >= stack[i - 1].y + stack[i - 1].h + stack[i - 1].down + 20, `第 ${round} 组：旧版那条被压住`));
+    }
   }
+  const content = { zones: [{ key: 'a', title: '旧' }, { key: 'b', title: '新' }], inner: 1834 };
+  const items = [['one', 'a'], ['two', 'b'], ['three', 'b']].map(([key, zone]) => ({ key, zone, kind: 'table', w: 800, h: 300, x: 0, y: 0, up: zone === 'b' ? 54 : 0, down: 0 }));
+  const { grid } = M.layoutSheet(content, 0, 0, items);
+  const paths = M.sheetLinks(content, 0, 0, grid, items, [{ from: 'one', to: 'two' }, { from: 'one', to: 'three' }]);
+  assert.deepEqual(paths[0].points[1], paths[1].points[1], '同一个出处走同一条道');
+  assert.deepEqual(M.sheetLinks(content, 0, 0, grid, items, [{ from: 'gone', to: 'two' }]), [], '少一头就不画');
+});
+
+const board3 = { zones: [{ key: 'old', title: '老故事' }, { key: 'new', title: '新主线' }] };
+const story = { ...table('story', '互相花钱，订对方来休息', [['故事', '两人约不上饭，各自订了对方'], ['结尾', '今晚不用做东']]), zone: 'old' };
+const tried = table('story', '最会催人干活的，收到一张不许工作', [['Kim：“Get up and work”', '主流媒体都报过'], ['Paris：“I invented getting paid to party”', '收钱来派对的人'], ['约朋友像谈生意', '网友原话']]);
+const work = { ...table('work', '1 Kim：起来干活，不是你们', [['开头', '全家吓得站起来'], ['笑点', '她对扫地机说']]), zone: 'new' };
+const back = { ...story, title: '互相花钱，订对方来休息' };
+
+test('旧版贴在自己模块下；留下的那句连线到新模块，不要的打叉；高度让得开', async t => {
+  const { draw, modules, call } = setup(t);
+  assert.equal((await draw({ sheet: board3, modules: [story, { ...work, title: '占个位置' }] })).ok, true);
+  assert.equal((await draw({ modules: [{ ...tried, zone: 'old' }], thread: [root, { key: 'hot', name: '加热点依据', after: 'q', covers: ['story'] }, { key: 'origin', name: '原版故事', after: 'q', state: 'dropped', why: '先加依据试试', covers: ['story'] }] })).ok, true);
+  const before = (await modules()).get('story').data;
+  const done = await draw({ modules: [back, { ...work, same: true, from: { key: 'story', text: 'Get up and work' } }], thread: [{ key: 'hot', state: 'dropped', why: '按之前的故事做就行' }] });
+  assert.equal(done.ok, true, JSON.stringify(done));
+  assert.deepEqual(done.splits, [{ to: 'work', from: 'story', text: 'Get up and work', idea: 'hot' }]);
+  assert.ok(!done.order.includes('__thread'));
+  const all = await modules();
+  const { marks, links, graph, splits } = all.get('__thread').data.content;
+  assert.deepEqual([graph, splits[0].name], [{ v: 2, total: 2, loose: 0 }, work.title]);
+  const [tail] = marks.find(mark => mark.key === 'story').tail;
+  assert.deepEqual([tail.name, tail.why, tail.more, tail.used.map(row => [row.text, row.to]), tail.cut], ['加热点依据', '按之前的故事做就行', 1, [['Kim：“Get up and work”', '1 Kim']], ['Paris：“I invented getting paid to party”', '约朋友像谈生意']]);
+  assert.deepEqual(marks.find(mark => mark.key === 'work').from, { key: 'story', title: tried.title, text: 'Get up and work' });
+  assert.deepEqual(links, [{ from: 'story', y: tail.used[0].y, to: 'work' }]);
+  assert.ok(all.get('work').data.y > before.y, '给「来自」那条让出地方');
+  assert.ok(all.get('__sheet').data.h >= all.get('__thread').data.y + all.get('__thread').data.h - all.get('__sheet').data.y);
+  // 只补一次来处，不动内容；去掉也行
+  assert.equal((await draw({ modules: [{ key: 'work', from: {} }] })).ok, true);
+  let now = (await modules()).get('__thread').data.content;
+  assert.deepEqual([now.splits, now.links, now.marks.find(mark => mark.key === 'story').tail[0].used], [undefined, undefined, undefined]);
+  assert.equal((await draw({ modules: [{ key: 'work', from: { key: 'story' } }] })).ok, true, '不抄原句，从现在这块连');
+  now = (await modules()).get('__thread').data.content;
+  assert.deepEqual(now.links, [{ from: 'story', to: 'work' }]);
+  assert.equal((await draw({ modules: [{ key: 'work', from: { key: 'story' } }] })).unchanged, true);
+  assert.match((await call('board_read', { op: 'outline' })).sections.concat({ blocks: [] }).flatMap(item => item.blocks).concat((await call('board_read', { op: 'outline' })).loose).map(item => item.summary).join('\n'), /\[思路线\]/);
+});
+
+test('来处抄错、写错都不收；还没记放弃的先叫它记', async t => {
+  const { draw, call } = setup(t);
+  await draw({ sheet: board3, modules: [{ ...tried, zone: 'old' }] });
+  const { seq } = await call('board_open');
+  for (const [from, field] of [[{ key: 'story', text: '根本没这句' }, 'modules[0].from.text'], [{ key: 'nope' }, 'modules[0].from.key'], [{ key: 'work' }, 'modules[0].from.key'], [{ key: 'story', text: '呀' }, 'modules[0].from.text'],
+    [{ key: 'story', text: '一二三四五六七八九十一二三四五六七八九十一' }, 'modules[0].from.text'], ['story', 'modules[0].from'], [{ key: '__needs' }, 'modules[0].from'], [{ key: 'story', line: 2 }, 'modules[0].from']]) {
+    const refused = await draw({ modules: [{ ...work, from }] });
+    assert.deepEqual([refused.ok, refused.field, typeof refused.expected], [false, field, 'string'], JSON.stringify(from));
+  }
+  const early = await draw({ modules: [{ ...story, same: true }, { ...work, from: { key: 'story', text: 'Get up and work' } }] });
+  assert.deepEqual([early.ok, early.field], [false, 'modules[1].from']);
+  assert.match(early.expected, /thread/);
+  assert.equal((await draw({ modules: [{ key: 'top', kind: 'hero', title: '结论', from: { key: 'story' } }] })).field, 'modules[0].from');
+  assert.equal((await draw({ modules: [{ key: 'x', kind: 'old', title: '灰卡' }] })).field, 'modules[0].kind');
+  assert.equal((await call('board_open')).seq, seq, '拒绝了却写了');
+});
+
+test('从还在用的模块拆：直接连；那块改了、删了，线自己接到旧版上；拆出去的没了灰卡也收走', async t => {
+  const { draw, modules, history } = setup(t);
+  assert.equal((await draw({ sheet: board3, modules: [{ ...tried, zone: 'old' }, { ...work, from: { key: 'story', text: 'Get up and work' } }] })).ok, true, '没有想法记录也能连');
+  let now = (await modules()).get('__thread').data.content;
+  assert.deepEqual([now.ideas, now.links, now.graph.total], [[], [{ from: 'story', to: 'work' }], 0]);
+  assert.equal((await draw({ remove: ['story'], thread: [root, { key: 'hot', name: '加热点依据', after: 'q', state: 'dropped', why: '太散', covers: ['story'] }] })).ok, true);
+  let all = await modules();
+  now = all.get('__thread').data.content;
+  assert.deepEqual([all.get('story').data.kind, all.get('story').data.zone, all.get('story').data.content], ['old', 'old', { title: tried.title, was: 'table' }]);
+  assert.deepEqual([now.links.length, now.links[0].y > 0, now.splits[0].idea], [1, true, 'hot']);
+  assert.equal((await history('versions', 'story')).versions.at(-1).title, tried.title, '灰卡不算一版');
+  assert.equal((await draw({ modules: [{ ...work, title: '1 Kim：起来干活，不是你们，是它们' }] })).ok, true);
+  assert.equal((await modules()).get('story').data.kind, 'old', '还有拆出去的就留着');
+  assert.equal((await draw({ remove: [{ key: 'work', same: true }] })).ok, true);
+  all = await modules();
+  assert.equal(all.has('story'), false);
+  assert.deepEqual([all.get('__thread').data.content.graph.loose, all.get('__thread').data.content.links], [1, undefined]);
+  assert.deepEqual((await history('idea', 'hot')).refs.map(ref => ref.content.title), [tried.title], '旧内容还在');
+});
+
+test('没写来处：想法接着哪条，就从那条的模块连；放弃的归到替它的模块；归不了的只计数', async t => {
+  const { draw, modules } = setup(t);
+  assert.equal((await draw({ sheet: board3, modules: [story, work], thread: [root, { key: 'a', name: '老故事', after: 'q', covers: ['story'] }, { key: 'b', name: '起来干活', after: 'a', covers: ['work'] }] })).ok, true);
+  let now = (await modules()).get('__thread').data.content;
+  assert.deepEqual([now.links, now.marks.find(mark => mark.key === 'work').from], [[{ from: 'story', to: 'work' }], { key: 'story', title: story.title }]);
+  assert.equal((await draw({ thread: [{ key: 'q2', name: '叫什么名字' }, { key: 'n1', name: '青禾', after: 'q2', state: 'dropped', why: '有人注册了' }] })).ok, true);
+  now = (await modules()).get('__thread').data.content;
+  assert.equal(now.graph.loose, 1);
+  assert.equal((await draw({ remove: ['work'], modules: [{ ...table('sit', '第一步，坐下', [['开头', '全场惊呼']]), zone: 'new' }], thread: [{ key: 'b', state: 'dropped', why: '太凶' }, { key: 'c', name: '第一步坐下', after: 'b', covers: ['sit'] }] })).ok, true);
+  now = (await modules()).get('__thread').data.content;
+  assert.deepEqual([now.marks.map(mark => [mark.key, mark.tail?.[0].name]), now.links], [[['sit', '起来干活']], undefined], '删掉的贴到替它的那块');
+});
+
+test('0.22 的老板：想法一条不丢，写一次就换成新画法', async t => {
+  const { draw, modules, host, call } = setup(t);
+  await draw({ modules: [cheap], thread: [root, { key: 'a', name: '学生价', after: 'q', covers: ['pitch'] }, { key: 'b', name: '送杯子', after: 'q', state: 'dropped', why: '一个亏两块' }] });
+  const doc = (await modules()).get('__thread');
+  const legacy = { ...doc.data, h: 700, content: { title: '思路线', ideas: doc.data.content.ideas, wide: doc.data.content.wide, fit: { px: 48 }, graph: { w: 1762, h: 520, now: 1400, nodes: [], lines: [] } } };
+  host.plant(doc.doc_id, legacy);
+  assert.equal((await modules()).get('__thread').data.h, 700);
+  assert.equal((await call('board_open')).ok, true);
+  assert.equal((await draw({ modules: [{ ...cheap, title: '便宜就是第一眼的理由' }] })).ok, true);
+  const now = (await modules()).get('__thread').data;
+  assert.deepEqual([now.content.graph.v, now.h, now.content.ideas.map(item => item.key)], [2, 56, ['q', 'a', 'b']]);
 });
 
 test('换掉大半旧内容、删模块要说明；改几个字、改数字、加一条不拦', async t => {
@@ -157,10 +226,9 @@ test('换想法：旧内容留在那条想法上，点开看得到；换回来�
   assert.deepEqual([all.cheap.state, all.cheap.why, all.cheap.endAt], ['on', undefined, undefined]);
   assert.equal((await draw({ thread: [{ key: 'q', state: 'dropped', why: '不问了' }] })).field, 'thread[0].state');
   assert.equal((await draw({ thread: [{ key: 'q', state: 'done' }] })).ok, true);
-  const paper = await modules();
-  // 定下来以后还在图上：问题、选定的、放弃的和原因
-  assert.deepEqual([paper.get('__thread').data.content.graph.nodes.map(node => [node.id, node.kind, node.sub]), paper.get('__sheet').data.h >= paper.get('__thread').data.y + paper.get('__thread').data.h - paper.get('__sheet').data.y],
-    [[['q', 'title', undefined], ['cheap', 'now', undefined], ['night', 'dropped', '学校不让晚上卖']], true]);
+  const paper = (await modules()).get('__thread').data.content;
+  // 定下来以后，放弃的和原因还贴在选定的那块下面
+  assert.deepEqual(paper.marks.map(mark => [mark.key, mark.tail.map(part => [part.idea, part.why])]), [['pitch', [['night', '学校不让晚上卖']]]]);
   assert.match((await call('board_read', { op: 'outline' })).sections.concat({ blocks: [] }).flatMap(item => item.blocks).concat((await call('board_read', { op: 'outline' })).loose).map(item => item.summary).join('\n'), /\[思路线\]/);
 });
 

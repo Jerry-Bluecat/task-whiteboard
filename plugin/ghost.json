@@ -10,7 +10,7 @@
   "manual": { "items": [{ "dir": "manual/board", "name": "board", "description": "How to read and write Task Whiteboard: workflows, error handling, element formats, horizontal sheets, and checks." }] },
   "command": "任务白板",
   "agent": { "tasks": true, "targets": true, "hostTools": ["history"] },
-  "version": "0.22.0",
+  "version": "0.23.0",
   "releaseNotes": "Idea trail: a branching line at the bottom of the board shows which ideas are still pursued, which were dropped and why. Requirements: one short digest of everything you asked for, with a better way when there is one; open it for every entry, its earlier wording and your own words; the agent must sort what you said before it can write. Page through earlier versions of any module. After a long conversation is compacted, the agent gets the rules, ideas and open requirements back. New permissions: compaction notices, and task history, used only to read your messages in the conversation that is using the board; they stay on this computer. Existing boards stay as they are.",
   "minCindyVersion": "0.1.160",
   "entry": "main.js",
@@ -122,7 +122,7 @@
             "type": "array",
             "minItems": 1,
             "maxItems": 20,
-            "description": "Modules to create or update (ordered top-to-bottom within each zone). Mutually exclusive with mermaid and blocks. See references/modules.md for per-kind fields. Pass only key + zone/after to move without editing.",
+            "description": "Modules to create or update (ordered top-to-bottom within each zone). Mutually exclusive with mermaid and blocks. See references/modules.md for per-kind fields. Pass only key + zone/after to move without editing. When a module grows out of an earlier one, set from.",
             "items": {
               "type": "object",
               "properties": {
@@ -143,6 +143,14 @@
                     "image",
                     "flow"
                   ]
+                },
+                "from": {
+                  "type": "object",
+                  "properties": {
+                    "key": { "type": "string", "description": "Key of the module it was split from." },
+                    "text": { "type": "string", "description": "The line it grew out of, copied exactly from that module or its earlier version, up to 20 full-width or about 36 Latin characters." }
+                  },
+                  "description": "Where this module was split from. The plugin checks the quote and draws a line. Pass only key + from to add it later; {} removes it."
                 },
                 "title": {
                   "type": "string",
@@ -212,7 +220,7 @@
             "type": "array",
             "minItems": 1,
             "maxItems": 12,
-            "description": "Idea trail: record ideas, and why one was dropped, before replacing them. Upsert by key; can be passed alone. The plugin draws the branching trail along the bottom of the sheet and keeps the old content.",
+            "description": "Idea trail: record ideas, and why one was dropped, before replacing them. Upsert by key; can be passed alone. The plugin puts dropped ideas under the module they belonged to, crossed out with the reason, and keeps the old content.",
             "items": {
               "type": "object",
               "properties": {

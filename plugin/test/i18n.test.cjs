@@ -37,17 +37,17 @@ function makeBackendEnv(t) {
   return { host, backend, call, inbox };
 }
 
-test('i18n audit: strict programmatic omission, version 0.22.0 sync, and leak check pass', () => {
+test('i18n audit: strict programmatic omission, version 0.23.0 sync, and leak check pass', () => {
   const res = spawnSync(process.execPath, [path.join(ROOT, 'tools/i18n/audit.cjs'), '--strict'], { encoding: 'utf8' });
   assert.equal(res.status, 0, `${res.stdout}\n${res.stderr}`);
-  assert.match(res.stdout, /Audit PASSED \(0\.22\.0/);
+  assert.match(res.stdout, /Audit PASSED \(0\.23\.0/);
 });
 
 test('i18n locales & bridge bundle: English title/metadata, zero CJK in en.json, page.js synced with page.src.mjs', () => {
   const ghost = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugin/ghost.json'), 'utf8'));
   const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugin/locales/en.json'), 'utf8'));
   const zh = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugin/locales/zh-CN.json'), 'utf8'));
-  assert.equal(ghost.version, '0.22.0');
+  assert.equal(ghost.version, '0.23.0');
   assert.equal(ghost.name, 'Task Whiteboard');
   assert.equal(en.name, 'Task Whiteboard');
   assert.equal(zh.name, '任务白板');

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// End-to-end headless browser verification & visual capture for 0.22.0 Requirements Digest (要求归总).
+// End-to-end headless browser verification & visual capture for 0.23.0 Requirements Digest (要求归总).
 // Uses Playwright's dedicated chrome-headless-shell + simulated host work/agy-preview/task-host.cjs.
 // Reads self-contained fixtures from tools/fixtures/; writes screenshots to SHOTS_DIR (default: os.tmpdir()).
 

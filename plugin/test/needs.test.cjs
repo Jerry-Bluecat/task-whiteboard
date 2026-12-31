@@ -193,7 +193,7 @@ test('要求在思路线上面、都在最下面；只有清单也画得出来',
   await open();
   assert.equal((await draw({ needs: [{ key: 'cheap', text: '要便宜', from: ['m1'] }] })).ok, true);
   const all = await draw({ modules: [table], thread: [{ key: 'q', name: '主打什么' }, { key: 'low', name: '低价', after: 'q', covers: ['plan'] }] });
-  assert.deepEqual(all.order, ['plan', '__needs', '__thread']);
+  assert.deepEqual(all.order, ['plan', '__needs']);
   const byKey = Object.fromEntries((await call('board_read', { op: 'list', peek: true })).docs.filter(doc => doc.data.key).map(doc => [doc.data.key, doc.data]));
   assert.ok(byKey.plan.y + byKey.plan.h <= byKey.__needs.y && byKey.__needs.y + byKey.__needs.h <= byKey.__thread.y);
 });

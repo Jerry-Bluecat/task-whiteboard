@@ -1,5 +1,5 @@
 'use strict';
-// Synthetic fixture for 0.22.0 Requirements Checklist (要求清单) verification.
+// Synthetic fixture for 0.23.0 Requirements Checklist (要求清单) verification.
 const need = (key, text, from, more = {}) => ({ key, ...(text !== undefined ? { text } : {}), ...(from ? { from } : {}), ...more });
 const words = [
   '新茶要晚上也能喝，咖啡因要低',
