@@ -65,7 +65,7 @@ Add `--progress yes` to a grant to let the client read the project's progress ar
 You need a `.cindy` file whose version matches `plugin/ghost.json`, and the example pictures in `assets/`.
 
 ```sh
-node bridge/daily/package/build.cjs /path/to/task-whiteboard-0.21.0.cindy /path/to/empty-folder
+node bridge/daily/package/build.cjs /path/to/task-whiteboard-0.22.0.cindy /path/to/empty-folder
 ```
 
 ## Remove it completely

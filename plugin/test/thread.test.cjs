@@ -3,7 +3,32 @@
 // 0.22.0 思路线、旧版、压缩后提醒（docs/41-thread-line.md）
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { MODULES_FOR_TEST: M } = require('../main.js');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { createBoardBackend, toolReply, MODULES_FOR_TEST: M } = require('../main.js');
+const { createFakeHost } = require('../../work/agy-preview/fake-host.cjs');
+
+function setup(t, options) {
+  const host = createFakeHost();
+  t.after(() => host.close());
+  const state = { backend: createBoardBackend(host, options) };
+  let n = 0;
+  const call = async (tool, args = {}, session = 'task-a') => {
+    const callId = `th-${++n}`;
+    host.activeCalls?.add(callId);
+    const reply = toolReply(tool, await state.backend.handle({ tool, callId, args: { ...args, session_context: { session_id: session, workdir: host.workdir, workdir_is_local: true, workdir_is_read_only: false } } }));
+    return { ...reply.structuredContent, text: reply.content[0].text };
+  };
+  const draw = args => call('board_draw', args);
+  const history = (action, key, seq) => call('board_page_history', { action, key, ...(seq ? { seq } : {}), expectedSession: 'task-a' });
+  const modules = async () => new Map((await call('board_read', { op: 'list', peek: true })).docs.filter(doc => doc.data.type === 'module').map(doc => [doc.data.key, doc]));
+  const ideas = async () => Object.fromEntries((await modules()).get('__thread').data.content.ideas.map(idea => [idea.key, idea]));
+  return { host, state, call, draw, history, modules, ideas };
+}
+const table = (key, title, rows) => ({ key, kind: 'table', title, cols: ['看点', '怎么讲'], rows });
+const cheap = table('pitch', '便宜是第一眼的理由', [['价格', '九块九，比旁边便宜三块'], ['场景', '下课十分钟买到']]);
+const night = table('pitch', '晚上八点没人卖这个', [['人群', '高三和考研的'], ['地方', '晚自习课间，走路两分钟']]);
+const root = { key: 'q', name: '主打什么' };
 
 const width = (text, px, bold) => M.moduleTextWidth(text ?? '', px, bold);
 // 排出来的图要成立：字不压字、不出界；弯线不穿过别人的字；时间从左到右
@@ -65,4 +90,116 @@ test('思路线：随便长都不重叠、不出界', () => {
     }
     for (const inner of [1762, 2720, 3686]) soundGraph(M.threadGraph(ideas, inner), `第 ${round} 组 宽 ${inner}`);
   }
+});
+
+test('换掉大半旧内容、删模块要说明；改几个字、改数字、加一条不拦', async t => {
+  const { call, draw, modules } = setup(t);
+  assert.equal((await draw({ modules: [cheap] })).ok, true);
+  const seq = (await call('board_open')).seq;
+  for (const [args, field] of [[{ modules: [night] }, 'modules[0].same'], [{ remove: ['pitch'] }, 'remove'], [{ modules: [night], thread: [root] }, 'modules[0].same'], [{ modules: [night], dryRun: true }, 'modules[0].same']]) {
+    const refused = await draw(args);
+    assert.deepEqual([refused.errorCode, refused.field, refused.keys], ['IDEA_CHANGE_UNDECLARED', field, ['pitch']]);
+    assert.match(refused.text, /没有写入.*thread.*same: true/s);
+  }
+  assert.equal((await call('board_open')).seq, seq, '拒绝了却写了');
+  const small = table('pitch', '便宜是第一眼看到的理由', [['价格', '八块九，比旁边便宜四块'], ['场景', '下课十分钟买到'], ['口味', '三种']]);
+  assert.equal((await draw({ modules: [small] })).ok, true);
+  const vague = await draw({ modules: [{ ...night, same: true }] });
+  assert.equal(vague.ok, true);
+  assert.match(vague.warnings.join(), /「pitch」写了 same: true，可旧内容几乎全换了/);
+  assert.match(vague.text, /换想法时先用 thread 记下/);
+  assert.equal((await draw({ remove: [{ key: 'pitch', same: true }] })).ok, true);
+  assert.equal((await modules()).has('pitch'), false);
+});
+
+test('换想法：旧内容留在那条想法上，点开看得到；换回来、再换、收起问题都行', async t => {
+  const { draw, history, modules, ideas, call } = setup(t);
+  assert.equal((await draw({ modules: [cheap], thread: [root, { key: 'cheap', name: '学生价', after: 'q', covers: ['pitch'] }] })).ok, true);
+  assert.deepEqual((await history('idea', 'cheap')).live, ['pitch']);
+  // 只说新的，不说旧的：旧的那条也留住当时的样子
+  const first = await draw({ modules: [night], thread: [{ key: 'night', name: '晚自习不犯困', after: 'q', covers: ['pitch'] }] });
+  assert.deepEqual([first.ok, first.thread.on.map(item => item.key)], [true, ['cheap', 'night']]);
+  let all = await ideas();
+  assert.deepEqual([all.cheap.covers, all.cheap.refs.length, all.night.covers], [undefined, 1, ['pitch']]);
+  assert.equal((await draw({ thread: [{ key: 'cheap', state: 'dropped' }] })).field, 'thread[0].why');
+  assert.equal((await draw({ thread: [{ key: 'cheap', state: 'dropped', why: '隔壁降到八块' }] })).ok, true);
+  const old = await history('idea', 'cheap');
+  assert.deepEqual([old.idea.why, old.path, old.live, old.refs.map(ref => ref.content.title)], ['隔壁降到八块', ['主打什么'], [], ['便宜是第一眼的理由']]);
+  // 放弃时直接带着模块
+  assert.equal((await draw({ remove: ['pitch'], thread: [{ key: 'night', state: 'dropped', why: '学校不让晚上卖', covers: ['pitch'] }] })).ok, true);
+  assert.deepEqual((await history('idea', 'night')).refs.map(ref => ref.content.title), ['晚上八点没人卖这个']);
+  // 捡回来
+  assert.equal((await draw({ modules: [cheap], thread: [{ key: 'cheap', state: 'on', covers: ['pitch'] }] })).ok, true);
+  all = await ideas();
+  assert.deepEqual([all.cheap.state, all.cheap.why, all.cheap.endAt], ['on', undefined, undefined]);
+  assert.equal((await draw({ thread: [{ key: 'q', state: 'dropped', why: '不问了' }] })).field, 'thread[0].state');
+  assert.equal((await draw({ thread: [{ key: 'q', state: 'done' }] })).ok, true);
+  const paper = await modules();
+  assert.deepEqual([paper.get('__thread').data.content.graph.nodes, paper.get('__sheet').data.h >= paper.get('__thread').data.y + paper.get('__thread').data.h - paper.get('__sheet').data.y], [[], true]);
+  assert.match((await call('board_read', { op: 'outline' })).sections.concat({ blocks: [] }).flatMap(item => item.blocks).concat((await call('board_read', { op: 'outline' })).loose).map(item => item.summary).join('\n'), /\[思路线\]/);
+});
+
+test('思路线永远在最下面；写错了说得清；改不了别人的地方', async t => {
+  const { draw, modules, call } = setup(t);
+  const flow = { key: 'way', kind: 'flow', wide: true, title: '三步走完', mermaid: 'flowchart LR\nA[选址] --> B[试卖]\nB --> C[铺开]' };
+  assert.equal((await draw({ modules: [cheap], thread: [root, { key: 'a', name: '学生价', after: 'q' }] })).ok, true);
+  assert.equal((await draw({ modules: [flow] })).ok, true);
+  const all = await modules();
+  assert.ok(all.get('__thread').data.y > all.get('way').data.y + all.get('way').data.h);
+  for (const [thread, field] of [[[{ key: 'x' }], 'thread[0].name'], [[{ key: 'x', name: '新的', after: 'nope' }], 'thread[0].after'], [[{ key: 'a', after: 'x' }], 'thread[0].after'], [[{ key: 'x', name: '一二三四五六七八九十一二三四五六七' }], 'thread[0].name'],
+    [[{ key: 'x', name: '新的', after: 'q', covers: ['nope'] }], 'thread[0].covers'], [[{ key: 'x', name: '新的', after: 'q', state: 'done' }], 'thread[0].state'], [[{ key: 'x', name: '新的', tone: 'red' }], 'thread[0].tone'],
+    [Array.from({ length: 9 }, (_, i) => ({ key: `n${i}`, name: `想法${i}`, after: 'q' })), 'thread'], [Array.from({ length: 4 }, (_, i) => ({ key: `r${i}`, name: `问题${i}` })), 'thread']]) {
+    const refused = await draw({ thread });
+    assert.deepEqual([refused.ok, refused.field, typeof refused.expected], [false, field, 'string'], JSON.stringify(thread));
+  }
+  assert.match((await draw({ remove: ['__thread'] })).expected, /done/);
+  assert.equal((await draw({ modules: [{ key: 'x', kind: 'thread', title: '自己画' }] })).field, 'modules[0].kind');
+  const mine = all.get('__thread');
+  assert.equal((await call('board_write', { writes: [{ op: 'delete', collection: 'elements', doc_id: mine.doc_id, if_version: mine.version }] })).ok, false);
+  // 用户删掉的，下次记想法时接着原来的
+  assert.equal((await call('board_page_commit', { expectedSession: 'task-a', writes: [{ op: 'delete', collection: 'elements', doc_id: mine.doc_id, if_version: mine.version }] })).ok, true);
+  assert.equal((await draw({ thread: [{ key: 'b', name: '不犯困', after: 'q' }] })).ok, true);
+  assert.deepEqual((await modules()).get('__thread').data.content.ideas.map(idea => idea.key), ['q', 'a', 'b']);
+});
+
+test('翻旧版：只挪位置不算一版；老板没有思路线照常翻', async t => {
+  const { draw, history } = setup(t);
+  await draw({ sheet: { zones: [{ key: 'one', title: '一' }, { key: 'two', title: '二' }] }, modules: [{ ...cheap, zone: 'one' }] });
+  await draw({ modules: [{ key: 'pitch', zone: 'two' }] });
+  await draw({ modules: [{ ...night, same: true }] });
+  const { versions } = await history('versions', 'pitch');
+  assert.deepEqual(versions.map(item => [item.title, item.actor]), [['便宜是第一眼的理由', 'agent'], ['晚上八点没人卖这个', 'agent']]);
+  assert.equal((await history('version', 'pitch', versions[0].seq)).data.content.rows[0][1], '九块九，比旁边便宜三块');
+  assert.equal((await history('version', 'other', versions[0].seq)).errorCode, 'NOT_FOUND');
+  assert.equal((await history('idea', 'nope')).errorCode, 'NOT_FOUND');
+});
+
+test('压缩过上下文：写之前先还提要，再写就放行；读的时候附上；重启也记得；没用过白板的不管', async t => {
+  const { host, state, call, draw } = setup(t, { taskBoards: true });
+  assert.equal(await state.backend.noteCompaction('task-a'), false, '没用过白板');
+  assert.equal((await draw({ modules: [cheap], thread: [root, { key: 'a', name: '学生价', after: 'q', covers: ['pitch'] }, { key: 'b', name: '送杯子', after: 'q', state: 'dropped', why: '一个亏两块' }] })).ok, true);
+  assert.equal(await state.backend.noteCompaction('task-a'), true);
+  state.backend = createBoardBackend(host, { taskBoards: true });
+  assert.equal((await call('board_open', { expectedSession: 'task-a', board: 'chat' })).recall, undefined, '页面不拿走提要');
+  assert.equal((await call('board_open', {}, 'task-b')).recall, undefined, '别的任务不受影响');
+  const refused = await draw({ modules: [{ ...cheap, title: '便宜就是第一眼的理由' }] });
+  assert.equal(refused.errorCode, 'CONTEXT_COMPACTED');
+  for (const part of ['没有写', '现在走：学生价', '送杯子（一个亏两块）', 'ghost_manual', 'same: true']) assert.ok(refused.text.includes(part), part);
+  assert.equal((await draw({ modules: [{ ...cheap, title: '便宜就是第一眼的理由' }] })).ok, true);
+  await state.backend.noteCompaction('task-a');
+  const read = await call('board_read', { op: 'outline' });
+  assert.deepEqual([read.ok, read.recall.thread.dropped[0].why], [true, '一个亏两块']);
+  assert.match(read.text, /^这个任务压缩过上下文/);
+  assert.equal((await call('board_read', { op: 'outline' })).recall, undefined);
+  assert.equal((await draw({ modules: [cheap] })).ok, true);
+});
+
+test('手册里思路线的例子能原样写上板；md 快照里有思路线', async t => {
+  const { draw, host } = setup(t);
+  const page = readFileSync(join(__dirname, '../manual/board/references/modules.md'), 'utf8');
+  const args = JSON.parse(page.match(/board_draw (\{ "thread": [\s\S]*?\] \})\n```/)[1]);
+  const pitch = { key: 'pitch', kind: 'table', title: 'Cheapest cup on the street', cols: ['What', 'How'], rows: [['Price', 'Three less than next door']] };
+  assert.equal((await draw({ modules: [pitch] })).ok, true);
+  assert.equal((await draw(args)).ok, true);
+  assert.match(readFileSync(join(host.workdir, 'docs/board.md'), 'utf8'), /(放弃：|Dropped: )Lowest price in town.*A rival cut theirs to 8/);
 });

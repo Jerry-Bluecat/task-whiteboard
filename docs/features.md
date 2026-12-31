@@ -10,6 +10,20 @@ An agent normally draws one wide sheet:
 
 The plugin handles size, spacing and color. Blue marks the point to look at, amber a pending decision, green something finished and red a problem.
 
+## Idea trail
+
+Long work changes direction. A branching line along the bottom of the sheet keeps track of it:
+
+- **Blue** ideas are still being pursued.
+- **Gray crosses** mark dropped ideas, each with a one-line reason.
+- **Amber** waits for your decision.
+
+Click any of them to see what the board said at the time. To bring a dropped idea back, comment on it and send the comment to the agent.
+
+An agent that replaces most of a module, or removes one, has to record the old idea and the reason, or state that it is the same idea updated. Every module also keeps its earlier versions: select it and page back.
+
+In Cindy, when a long conversation is compacted, the agent gets the board rules, the current ideas and the dropped ones back before it can write again. Codex and Antigravity do not report compaction, so this reminder is not available there.
+
 ## Blocks an agent can draw
 
 | Block | Holds |

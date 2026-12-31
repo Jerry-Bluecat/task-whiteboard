@@ -912,9 +912,9 @@ test('M11.4 legacy concurrency: a progress write decided before enable commits i
   assert.equal(await env.seqOf(ctxW), cur.seq);
 });
 
-test('M11.4 manifest: version 0.21.0, board_checkpoint for model, board_page_resume app-only and in PAGE_TOOLS, single-file entry', () => {
+test('M11.4 manifest: version 0.22.0, board_checkpoint for model, board_page_resume app-only and in PAGE_TOOLS, single-file entry', () => {
   const ghost = JSON.parse(fs.readFileSync(path.join(__dirname, '../ghost.json'), 'utf8'));
-  assert.equal(ghost.version, '0.21.0');
+  assert.equal(ghost.version, '0.22.0');
   const cp = ghost.tools.find(tool => tool.name === 'board_checkpoint');
   assert.ok(cp && !ghost.mcpApps.ui.tools.board_checkpoint, 'board_checkpoint is a model tool');
   assert.ok(!cp.parameters.properties.action.enum.includes('transfer'));

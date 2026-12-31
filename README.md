@@ -25,13 +25,13 @@ The interface is available in English and Chinese.
 
 ### In Cindy
 
-1. Download `task-whiteboard-0.21.0.cindy` from this repository's Releases page.
+1. Download `task-whiteboard-0.22.0.cindy` from this repository's Releases page.
 2. Open the file and confirm the installation in Cindy. On Windows, if double-clicking does nothing, drag the file onto the Cindy shortcut.
 3. Open a conversation and click **Task Whiteboard** next to the message box.
 
 ### With Codex or Antigravity too
 
-1. Download `task-whiteboard-macos-0.21.0.zip` or `task-whiteboard-windows-0.21.0.zip` and extract all of it.
+1. Download `task-whiteboard-macos-0.22.0.zip` or `task-whiteboard-windows-0.22.0.zip` and extract all of it.
 2. Double-click `Install.command` on a Mac or `Install.cmd` on Windows.
 3. Quit and reopen the Codex desktop app if you use it.
 

@@ -35,6 +35,39 @@ Leave out anything that answers none of these four questions. Keep it in a proje
 - If one process runs through everything, put it at the bottom with `wide: true` and mark the user's decisions with `asks`.
 - With 3 modules or fewer you may omit `sheet`; the plugin arranges columns. With more, use sections, or it looks like a pile of cards from afar.
 
+## Idea trail
+
+A long task changes its mind many times. The trail along the bottom of the sheet shows which ideas are still being pursued, which were dropped and why, and what waits for the user. You record ideas in `thread`; the plugin draws the branches, dates them and keeps the old content, which the user can open.
+
+```json
+board_draw { "thread": [
+    { "key": "angle", "name": "What to lead with" },
+    { "key": "cheap", "name": "Lowest price in town", "after": "angle", "state": "dropped", "why": "A rival cut theirs to 8", "covers": [ "pitch" ] },
+    { "key": "night", "name": "Keeps you up to study", "after": "angle", "covers": [ "pitch" ] } ],
+  "modules": [ { "key": "pitch", "kind": "table", "title": "Nobody sells this after eight", "cols": [ "Who", "When" ], "rows": [ [ "Exam students", "Evening break" ] ] } ] }
+```
+
+| Field | How to use it |
+|---|---|
+| `key` | Stable name for the idea; send it again to update it |
+| `name` | Short name, up to 16 full-width or about 28 Latin characters. Write the idea, not "Version 2" |
+| `after` | The idea it grew out of. Omit it to open a new question; then `name` is the question. It cannot be changed later |
+| `state` | `on` (default) being pursued, `dropped` given up, `ask` waiting for the user. `done` puts away a settled question, for entries without `after` only |
+| `why` | One line, up to 20 full-width or about 36 Latin characters. Required for `dropped`: the real reason, in the user's words if they gave it. If you do not know, ask or write "reason not given"; do not invent one |
+| `covers` | Keys of the modules that show this idea. When it is dropped or its module goes to another idea, the plugin keeps what those modules said |
+
+**Say what kind of change it is.** When a call takes away most of a module's old text, or removes a module, do one of these. Otherwise nothing is written and you get `IDEA_CHANGE_UNDECLARED`:
+
+- **The idea changed:** add a `thread` entry whose `covers` names that module. Record the old idea as `dropped` with its reason and the new one with `after`.
+- **Same idea, updated, corrected or shortened:** put `"same": true` on the module. To tidy up a module, use `remove: [ { "key": "x", "same": true } ]`. Do not use it to get past the check: the user would look for the old idea and not find it.
+
+Small edits, new numbers and added items need nothing.
+
+- Record an idea when it appears, not only when it dies. When the user picks an option in a `decide` module, record the choice as `on` and each rejected option as `dropped` with the reason before you put the next question there.
+- Before proposing something, look at the dropped ideas (`board_open` and `op: "handoff"` list the latest). Do not bring one back as new. If the user wants it again, set the same `key` to `on`.
+- A question may have several ideas at once. At most 4 open questions and 8 ideas being pursued. When a question is settled, set it to `done`.
+- Up to 12 entries per call; `thread` can be sent alone. Do not draw your own history of ideas in a table or timeline.
+
 ## Choosing a module
 
 | You want to show | Use | Not for |
@@ -132,11 +165,11 @@ These rules are enough for everyday boards. For a formal chart for a client or e
 - Add: use `zone` to put it last in a section, or `after` to put it after another module in the same section. Give one of them. The sheet rearranges itself.
 - Move only: `{ "key": "plan", "zone": "next" }` or `{ "key": "plan", "after": "how" }`, without the content.
 - Change sections: pass all sections in `sheet`; you can rename, reorder, add or remove them. If a removed section still holds modules, say where they go in the same call.
-- Delete: `remove: ["key"]`; the gap closes. It can be sent together with `modules`.
+- Delete: `remove: ["key"]` with a `thread` entry that covers it, or `remove: [ { "key": "x", "same": true } ]` when only tidying up; the gap closes. It can be sent together with `modules`.
 - When the user drags a module, they change its order or section, and the plugin follows. If they drag it off the sheet, it stays there. You may change its content only; do not bring it back unless they ask. Locked modules cannot be changed and do not move. If the whole sheet is locked, ask the user to unlock it before any change that would resize it.
 - A board drawn earlier as a long column becomes a wide sheet the next time you draw with `modules`. Content and IDs stay. Define sections in the same call.
-- `board_write` cannot change a module's content or position, or replace it with another element. It can only lock it or delete it whole. A module locked by the user cannot be changed through any tool. If your change would move it, the whole call is refused and the reply names the module; ask the user to unlock it or change your approach.
-- When content is out of date, update it or reduce it to one line in a timeline. Do not draw a new version beside it.
+- `board_write` cannot change a module's content or position, or replace it with another element. It can only lock it; delete with `remove`. A module locked by the user cannot be changed through any tool. If your change would move it, the whole call is refused and the reply names the module; ask the user to unlock it or change your approach.
+- When content is out of date, update it in place with the same `key`. If the idea behind it changed, record the old one in `thread` in the same call. Do not draw a new version beside it; the user can page through earlier versions of every module.
 
 ## Check your work
 
@@ -144,5 +177,6 @@ These rules are enough for everyday boards. For a formal chart for a client or e
 2. **Up close:** do the module titles in each section prove that section's title?
 3. Is the sheet wide, with sections of similar height? If the reply warns that it is tall or uneven, move a module, add a section or shorten.
 4. Can the user immediately see what they must decide, on top or on a step in the flow?
-5. Would anything not be missed? Delete it.
-6. Read back `viewContext.issues` and fix what it lists. If the page is closed, nothing can be measured; tell the user you have not seen it rendered.
+5. Did an idea change? The old one is on the trail with its reason.
+6. Would anything not be missed? Delete it.
+7. Read back `viewContext.issues` and fix what it lists. If the page is closed, nothing can be measured; tell the user you have not seen it rendered.

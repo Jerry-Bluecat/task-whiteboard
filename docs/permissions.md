@@ -20,6 +20,10 @@ The agent can read, draw, edit, comment, add images and undo its own changes on 
 
 It cannot allow itself. You do that on the board page or in Terminal.
 
+## What the plugin is told about your conversations
+
+Cindy tells the plugin when an agent's conversation is compacted, retried or stopped. The plugin uses only the compaction notice, and only for conversations that have used the board. It does not receive the conversation or its summary.
+
 ## Withdraw access
 
 ```sh

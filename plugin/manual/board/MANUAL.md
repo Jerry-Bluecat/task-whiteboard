@@ -44,7 +44,7 @@ Before your first write, read two pages in full: this one and the drawing page, 
 | Take over and continue across tasks (`board_checkpoint`) | `resume.md` |
 | Codex or Antigravity on this computer using this board | `bridge.md` |
 
-Read them again after a task change, a context compaction or a plugin upgrade. Do not rely on memory. When an error includes `field` and `expected`, follow them. If the same thing fails twice, go back and read that page to the end.
+Read them again after a task change, a context compaction or a plugin upgrade. Do not rely on memory. In Cindy, the first board call after a compaction brings back the rules and the current ideas; Codex and Antigravity cannot tell the plugin, so reread there yourself. When an error includes `field` and `expected`, follow them. If the same thing fails twice, go back and read that page to the end.
 
 ## When to use the board
 
@@ -86,7 +86,7 @@ board_draw { "sheet": { "zones": [ { "key": "what", "title": "What we fixed" }, 
     "items": [ { "name": "Install", "text": "Five minutes" }, { "name": "Watch", "text": "Go back if anything breaks" }, { "name": "Open up", "text": "Tell the other tasks" } ] } ] }
 ```
 
-Afterward, send only the module that changed, with the same `key`. Do not redraw the board or add a second copy beside it.
+Afterward, send only the module that changed, with the same `key`. Do not redraw the board or add a second copy beside it. **When an idea changes, do not just overwrite it:** record the old one and why it was dropped in `thread`, in the same call. The user sees the branches along the bottom of the sheet (see "Idea trail" in `references/modules.md`).
 
 ## Changing other elements: the full steps
 
@@ -123,6 +123,8 @@ When an argument is wrong, the reply has `field` (such as `writes[2].data.kind`)
 | `LIMIT_EXCEEDED` | Over 50 writes in one `board_write`, 150 elements in one `board_draw`, 800 elements on the board, or 200 KB in one element; see `limitReason` | Split the batch. If the board is full, agree with the user on what to delete or use another board |
 | `TASK_CONTEXT_CHANGED` | The current task has changed | Stop, and ask the user to reopen the board in the right task |
 | `INVALID_WRITE` | Misspelled field, field not allowed on this element, bad value or unknown type. Nothing was written | Use the fields and values in `references/elements.md`. A rectangle is `type: "shape"` with `kind: "rect"`, not `type: "rect"`. To change an element's type, rewrite it with `set`, not `update` |
+| `IDEA_CHANGE_UNDECLARED` | Most of a module's old text would go away, or a module would be removed, and you did not say why. `keys` lists the modules. Nothing was written | If the idea changed, add a `thread` entry that `covers` them; if it is the same idea updated, pass `same: true`. See "Idea trail" in `references/modules.md` |
+| `CONTEXT_COMPACTED` | This conversation was compacted since you last used the board. The reply has the rules, the ideas still pursued, and the ones dropped lately. Nothing was written | Compare it with what you were about to write, reread the board if unsure, then send the write again |
 | `PROJECT_BOARD_REQUIRED` | Progress and takeover exist only on the project board, and you are on a conversation board | Switch with `board_open({ "board": "project" })`, read it again, then write |
 | `BOARD_SWITCHED` | The user switched boards on the page and you have not read the new one. Nothing was written | Look first with `board_open` or `board_read`, then decide which board to write to. To use the old one, switch back with `board_open` |
 | `PROJECT_GRANT_REQUIRED` | The user has not allowed this companion on that project's board, or withdrew access | Ask the user to click **Allow** on this conversation's board, then open it again. Do not write elsewhere instead |

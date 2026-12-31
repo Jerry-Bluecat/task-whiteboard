@@ -18,7 +18,7 @@ const readline = require('node:readline');
 const { execFile, spawn } = require('node:child_process');
 
 // 和 ghost.json 一致（package.test.cjs 会查）：安装脚本靠它知道 Cindy 里的插件要不要更新
-const VERSION = '0.21.0';
+const VERSION = '0.22.0';
 
 const PRIVATE_DIR = path.join(os.homedir(), '.cindy-whiteboard');
 const WIN = process.platform === 'win32';

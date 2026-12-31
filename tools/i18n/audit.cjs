@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Programmatic i18n & runtime quality audit for Task Whiteboard v0.21.0.
+// Programmatic i18n & runtime quality audit for Task Whiteboard v0.22.0.
 // Usage: node tools/i18n/audit.cjs [--strict]
 
 const fs = require('node:fs');
@@ -9,7 +9,7 @@ const path = require('node:path');
 const { scanJsStrings } = require('./scan-strings.cjs');
 
 const ROOT = path.resolve(__dirname, '../..');
-const EXPECTED_VERSION = '0.21.0';
+const EXPECTED_VERSION = '0.22.0';
 const CJK_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
 const STRICT = process.argv.includes('--strict');
 

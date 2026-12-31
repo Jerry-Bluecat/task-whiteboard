@@ -22,8 +22,11 @@ function setup(t) {
     host.activeCalls?.add(callId);
     return backend.handle({ tool, callId, args: { ...args, session_context: { session_id: session, workdir: host.workdir, workdir_is_local: true, workdir_is_read_only: false } } });
   };
-  const draw = (modules, { zones, ...more } = {}) => call('board_draw', { ...(zones ? { sheet: { zones: Object.keys(zones).map(key => ({ key, title: `分区 ${key}` })) } } : {}),
-    ...(modules ? { modules: zones ? modules.map(item => ({ ...item, ...Object.fromEntries(Object.entries(zones).filter(([, keys]) => keys.includes(item.key)).map(([zone]) => ['zone', zone])) })) : modules } : {}), ...more });
+  // 这里只测排版：换内容、删模块都算「同一个想法」，要不要说明另在 thread.test.cjs 测
+  const same = item => item?.kind ? { same: true, ...item } : item;
+  const draw = (modules, { zones, remove, ...more } = {}) => call('board_draw', { ...(zones ? { sheet: { zones: Object.keys(zones).map(key => ({ key, title: `分区 ${key}` })) } } : {}),
+    ...(remove ? { remove: remove.map(key => typeof key === 'string' ? { key, same: true } : key) } : {}),
+    ...(modules ? { modules: (zones ? modules.map(item => ({ ...item, ...Object.fromEntries(Object.entries(zones).filter(([, keys]) => keys.includes(item.key)).map(([zone]) => ['zone', zone])) })) : modules).map(same) } : {}), ...more });
   const user = writes => call('board_page_commit', { writes, expectedSession: 'sess-a' });
   const docs = async () => (await call('board_read', { op: 'list', peek: true })).docs.filter(doc => doc.collection === undefined || doc.collection === 'elements');
   const modules = async () => new Map((await docs()).filter(doc => doc.data.type === 'module').map(doc => [doc.data.key, doc]));
@@ -190,7 +193,7 @@ test('写错说清哪块哪个字段，整批不写', async t => {
   assert.equal((await call('board_open')).elementCount, 0);
 });
 
-test('board_write 不能直接写模块内容和位置，能锁定、删除', async t => {
+test('board_write 不能直接写模块内容和位置，也不能删，能锁定', async t => {
   const { call, draw, modules } = setup(t);
   await draw([hero, line('a')]);
   const { doc_id, version, data } = (await modules()).get('a');
@@ -206,7 +209,7 @@ test('board_write 不能直接写模块内容和位置，能锁定、删除', as
   assert.match((await write('update', { type: 'text', text: '盖掉' })).expected, /board_draw/);
   assert.match((await write('update', { x: 2000 })).expected, /用 zone、after 挪/);
   assert.equal((await write('update', { groups: ['g1'] })).ok, true);
-  assert.equal((await write('delete', null, version + 1)).ok, true);
+  assert.match((await write('delete', null, version + 1)).expected, /board_draw 的 remove/);
   const paper = (await modules()).get('__sheet');
   assert.equal((await call('board_write', { writes: [{ op: 'delete', collection: 'elements', doc_id: paper.doc_id, if_version: paper.version }] })).errorCode, 'INVALID_WRITE');
 });

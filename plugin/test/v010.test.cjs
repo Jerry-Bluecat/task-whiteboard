@@ -125,7 +125,7 @@ function extractBoardFunctions(fnNames) {
 
 test('0.10.0 manifest & board.html JS syntax integrity', () => {
   const manifest = JSON.parse(fs.readFileSync(GHOST_JSON_PATH, 'utf8'));
-  assert.equal(manifest.version, '0.21.0');
+  assert.equal(manifest.version, '0.22.0');
   const readTool = manifest.tools.find(tool => tool.name === 'board_read');
   assert.ok(readTool.parameters.properties.op.enum.includes('handoff'));
   const progressTool = manifest.tools.find(tool => tool.name === 'board_progress');

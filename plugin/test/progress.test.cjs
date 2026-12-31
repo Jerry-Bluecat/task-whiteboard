@@ -665,7 +665,7 @@ test('board_progress: non-overlapping placement, atomic board_revert (create & u
 
 test('board_progress: max-length CJK layout stays non-overlapping, manifest whenToUse<=300, startup tools preserved, only available with the full connector', async t => {
   const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../ghost.json'), 'utf8'));
-  assert.equal(manifest.version, '0.21.0');
+  assert.equal(manifest.version, '0.22.0');
   assert.ok([...manifest.whenToUse].length <= 300, `whenToUse exceeds 300 chars: ${[...manifest.whenToUse].length}`);
   const startup = manifest.tools.filter(tool => tool.exposure === 'startup').map(tool => tool.name);
   assert.deepEqual(startup, ['board_read', 'board_write', 'board_comment_reply']);

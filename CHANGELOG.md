@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.22.0
+
+### Added
+
+- Idea trail: a branching line along the bottom of the sheet shows which ideas are still being pursued, which were dropped and why, and what waits for you. Click any of them to see what it said at the time.
+- Page through earlier versions of any module, including on boards drawn before this version.
+- After Cindy compacts a long conversation, the agent gets the board rules, the current ideas and the dropped ones back before it can write.
+
+### Changed
+
+- When an agent replaces most of a module or removes one, it must record the dropped idea and the reason, or state that it is the same idea updated. Otherwise nothing is written.
+- Agents delete modules with `board_draw` `remove` only.
+- The plugin asks to be told when a conversation is compacted, retried or stopped. It receives the event, not the conversation or its summary.
+
+### Known limits
+
+- Codex and Antigravity do not tell the plugin when they compact a conversation, so the reminder works only in Cindy. The rule about dropped ideas applies everywhere.
+- Boards drawn earlier have no trail until the agent records an idea. Reasons that were never written down cannot be recovered.
+
 ## 0.21.0
 
 ### Added

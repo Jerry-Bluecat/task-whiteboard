@@ -324,7 +324,8 @@ test('manifest binds page and model tools with only the sample permissions', () 
     lifecycle: 'resident',
   });
   assert.equal(Object.hasOwn(manifest.node, 'inheritEnv'), false, 'node must not declare inheritEnv');
-  for (const name of ['network', 'subscribe', 'fs']) {
+  assert.deepEqual(manifest.subscribe, { topics: ['native-recovery'] }); // 0.22.0：只知道任务什么时候压缩了上下文
+  for (const name of ['network', 'fs']) {
     assert.equal(Object.hasOwn(manifest, name), false, name);
   }
   // 0.19.0：只为「分享」多要这两项，不要后台、委派、查看任务
@@ -339,7 +340,7 @@ test('manifest binds page and model tools with only the sample permissions', () 
     ['board_page_asset', 'auto'], ['board_page_workdir_file', 'auto'],
     ['board_read_image', 'auto'], ['board_import_image', 'auto'], ['board_file_card', 'auto'],
     ['board_revert', 'auto'], ['board_comment_action', 'auto'], ['board_progress', 'auto'],
-    ['board_checkpoint', 'auto'], ['board_page_project', 'auto'], ['board_page_resume', 'auto'], ['board_page_share', 'auto'],
+    ['board_checkpoint', 'auto'], ['board_page_project', 'auto'], ['board_page_resume', 'auto'], ['board_page_history', 'auto'], ['board_page_share', 'auto'],
   ]);
   const startup = manifest.tools.filter(tool => tool.exposure === 'startup');
   assert.deepEqual(startup.map(tool => tool.name), ['board_read', 'board_write', 'board_comment_reply']);
@@ -359,6 +360,7 @@ test('manifest binds page and model tools with only the sample permissions', () 
     board_page_workdir_file: { visibility: ['app'] },
     board_page_resume: { visibility: ['app'] },
     board_page_project: { visibility: ['app'] },
+    board_page_history: { visibility: ['app'] },
     board_page_share: { visibility: ['app'] },
   });
   assert.deepEqual(host.views, [{ id: 'board', title: 'Task Whiteboard', resourceUri, scope: 'task' }]);
@@ -1242,7 +1244,7 @@ test('M2 workdir key is stable across trailing slashes and preserves the root ha
 });
 
 test('M2 agent schemas have no union types and all three startup tools fit within 4 KiB each', () => {
-  assert.equal(manifest.version, '0.21.0');
+  assert.equal(manifest.version, '0.22.0');
   const startup = manifest.tools.filter(tool => tool.exposure === 'startup');
   assert.deepEqual(startup.map(tool => tool.name), ['board_read', 'board_write', 'board_comment_reply']);
   for (const tool of startup) assert.ok(Buffer.byteLength(JSON.stringify(tool.parameters)) <= 4096, tool.name);
