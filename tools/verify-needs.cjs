@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// End-to-end headless browser verification & visual capture for 0.22.0 Requirements Checklist (要求清单).
+// End-to-end headless browser verification & visual capture for 0.22.0 Requirements Digest (要求归总).
 // Uses Playwright's dedicated chrome-headless-shell + simulated host work/agy-preview/task-host.cjs.
 // Reads self-contained fixtures from tools/fixtures/; writes screenshots to SHOTS_DIR (default: os.tmpdir()).
 
@@ -18,7 +18,7 @@ const SHOTS_DIR = process.env.SHOTS_DIR
   : path.join(os.tmpdir(), 'task-whiteboard-needs-shots');
 
 const { calls: THREAD_CALLS } = require(path.join(FIXTURES_DIR, 'thread-demo.cjs'));
-const { words: NEEDS_WORDS, calls: NEEDS_CALLS } = require(path.join(FIXTURES_DIR, 'needs-demo.cjs'));
+const DIGEST_FIXTURE = require(path.join(FIXTURES_DIR, 'needs-digest.cjs'));
 
 const CDP_CALL_TIMEOUT_MS = 12_000;
 const OVERALL_WATCHDOG_MS = 55_000;
@@ -37,7 +37,7 @@ function killAllChildren() {
 }
 
 const watchdog = setTimeout(() => {
-  console.error(`NEEDS VERIFICATION WATCHDOG EXCEEDED (${OVERALL_WATCHDOG_MS}ms); terminating children`);
+  console.error(`NEEDS DIGEST VERIFICATION WATCHDOG EXCEEDED (${OVERALL_WATCHDOG_MS}ms); terminating children`);
   killAllChildren();
   process.exit(124);
 }, OVERALL_WATCHDOG_MS);
@@ -266,58 +266,54 @@ async function openSession(cdp, url, width = 1440, height = 900) {
   return { sessionId, pageErrors, evalBoard, shot, setLang, close };
 }
 
-async function checkNeedsGeometry(evalBoard, label, { allowZeroCells = false } = {}) {
+async function checkDigestGeometry(evalBoard, label) {
   const geom = await evalBoard((w, d) => {
     const mod = d.querySelector('.wb-module.kind-needs');
     if (!mod) return { missing: true };
     const mr = mod.getBoundingClientRect();
-    const cells = [...mod.querySelectorAll('.wb-need-cell')].map(el => {
+    const blks = [...mod.querySelectorAll('.wb-needs-blk')].map(el => {
       const r = el.getBoundingClientRect();
       return {
-        key: el.dataset.needKey,
-        n: el.dataset.needNum,
+        kind: el.dataset.needsBlk,
+        text: el.textContent.trim(),
         left: r.left, top: r.top, right: r.right, bottom: r.bottom,
-        w: r.width, h: r.height,
         scrollW: el.scrollWidth, clientW: el.clientWidth,
       };
     });
-    const footEl = mod.querySelector('.wb-need-foot');
-    const foot = footEl ? footEl.getBoundingClientRect() : null;
-    const boxes = [...cells, ...(foot ? [{ key: '__foot', left: foot.left, top: foot.top, right: foot.right, bottom: foot.bottom }] : [])];
-
     const outOfBounds = [];
-    for (const b of boxes) {
+    for (const b of blks) {
       if (b.left < mr.left - 2 || b.right > mr.right + 2 || b.top < mr.top - 2 || b.bottom > mr.bottom + 2) {
-        outOfBounds.push(b.key);
+        outOfBounds.push(b.kind);
       }
     }
     const textOverflow = [];
-    for (const c of cells) {
-      if (c.scrollW > c.clientW + 2) textOverflow.push({ key: c.key, scrollW: c.scrollW, clientW: c.clientW });
+    for (const b of blks) {
+      if (b.scrollW > b.clientW + 2) textOverflow.push({ kind: b.kind, scrollW: b.scrollW, clientW: b.clientW });
     }
     const overlaps = [];
-    for (let i = 0; i < boxes.length; i++) {
-      for (let j = i + 1; j < boxes.length; j++) {
-        const a = boxes[i], b = boxes[j];
+    for (let i = 0; i < blks.length; i++) {
+      for (let j = i + 1; j < blks.length; j++) {
+        const a = blks[i], b = blks[j];
         const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
         const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-        if (ox > 2 && oy > 2) overlaps.push([a.key, b.key, Math.round(ox), Math.round(oy)]);
+        if (ox > 2 && oy > 2) overlaps.push([a.kind, b.kind, Math.round(ox), Math.round(oy)]);
       }
     }
     return {
       missing: false,
-      cellCount: cells.length,
-      hasFoot: Boolean(footEl),
+      modH: Math.round(mod.offsetHeight),
+      blkKinds: blks.map(b => b.kind),
+      hasLegacyCells: mod.querySelectorAll('.wb-need-cell').length > 0,
       title: mod.querySelector('.wb-mod-title')?.textContent?.trim() || '',
-      summary: mod.querySelector('.wb-needs-summary')?.textContent?.trim() || '',
-      footText: footEl?.textContent?.trim() || '',
+      openBtn: mod.querySelector('.wb-needs-open-btn')?.textContent?.trim() || '',
+      bodyText: mod.querySelector('.wb-needs-stage')?.textContent?.trim() || '',
       outOfBounds,
       textOverflow,
       overlaps,
     };
   });
   assert.equal(geom.missing, false, `${label}: missing .wb-module.kind-needs`);
-  if (!allowZeroCells) assert.ok(geom.cellCount > 0, `${label}: expected cells`);
+  assert.equal(geom.hasLegacyCells, false, `${label}: should NOT render legacy per-item cells`);
   assert.deepEqual(geom.outOfBounds, [], `${label}: outOfBounds=${JSON.stringify(geom.outOfBounds)}`);
   assert.deepEqual(geom.textOverflow, [], `${label}: textOverflow=${JSON.stringify(geom.textOverflow)}`);
   assert.deepEqual(geom.overlaps, [], `${label}: overlaps=${JSON.stringify(geom.overlaps)}`);
@@ -329,160 +325,172 @@ async function main() {
   console.log(`Using Playwright headless shell: ${path.basename(bin)}`);
 
   const { child: hostProc, url: hostUrl } = await startTaskHost();
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-needs-'));
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-needs-digest-'));
   const { child: browserProc, browserWs } = await startBrowser(bin, userDataDir, 'zh-CN');
   const cdp = await CDP.connect(browserWs);
 
   try {
     // =========================================================================
-    // [1/3] Board A: demo-needs.cjs + demo.cjs (both 要求 + 思路线 on same sheet)
+    // [1/4] Board A: needs-digest.cjs (+1 uncategorized item + raw words + thread-demo)
     // =========================================================================
-    const taskDemo = 'needs_demo';
-    for (const w of NEEDS_WORDS) {
-      await hostPost(hostUrl, 'say', { task: taskDemo, text: w });
+    const taskMain = 'digest_main';
+    const RAW_SECRET_1 = '原话暗号：先找四十个晚自习学生聊聊';
+    const RAW_SECRET_2 = '原话暗号：绝对不要把这句泄露到导出或搜索里';
+    await hostPost(hostUrl, 'say', { task: taskMain, text: RAW_SECRET_1 });
+    await hostPost(hostUrl, 'say', { task: taskMain, text: RAW_SECRET_2 });
+
+    // Attach m1/m2 to items and include one uncategorized open item `extra`
+    const needsWithExtra = [
+      ...DIGEST_FIXTURE.needs.map((it, idx) => idx === 0 ? { ...it, from: ['m1'] } : idx === 6 ? { ...it, from: ['m2'] } : it),
+      { key: 'extra', text: '试卖结束后整理复盘记录' },
+    ];
+    await hostCall(hostUrl, taskMain, 'board_draw', { needs: needsWithExtra });
+    await hostCall(hostUrl, taskMain, 'board_draw', { summary: DIGEST_FIXTURE.summary });
+    for (const args of THREAD_CALLS) {
+      await hostCall(hostUrl, taskMain, 'board_draw', args);
     }
-    // Draw needs + thread + sheet modules together
-    for (const args of [...NEEDS_CALLS, ...THREAD_CALLS]) {
-      await hostCall(hostUrl, taskDemo, 'board_draw', args);
-    }
 
-    const demoLight = await openSession(cdp, `${hostUrl}?task=${taskDemo}&theme=light`, 1440, 900);
-    await demoLight.setLang('zh');
-    const geomZh = await checkNeedsGeometry(demoLight.evalBoard, 'needs demo 1440 light zh');
-    assert.equal(geomZh.title, '要求');
-    assert.equal(geomZh.summary, '还差 5 条');
-    assert.equal(geomZh.footText, '做完 2 条 · 不要了 1 条');
-    await demoLight.shot('needs-1440-light-zh.png');
+    const mainLight = await openSession(cdp, `${hostUrl}?task=${taskMain}&theme=light`, 1440, 900);
+    await mainLight.setLang('zh');
+    const mainGeomZh = await checkDigestGeometry(mainLight.evalBoard, 'digest main 1440 light zh');
+    assert.equal(mainGeomZh.title, '要求');
+    assert.equal(mainGeomZh.openBtn, '由 14 条归总 · 点开看每一条');
+    assert.deepEqual(mainGeomZh.blkKinds, ['text', 'better-label', 'better', 'ask-label', 'ask']);
+    await mainLight.shot('digest-1440-light-zh.png');
 
-    // Zone bar: 要求 BEFORE 思路线
-    const zonesZh = await demoLight.evalBoard((w, d) => [...d.querySelectorAll('#sheet-zone-bar .sheet-zone-btn')].map(b => b.textContent.trim()));
-    const iNeedsZh = zonesZh.indexOf('要求');
-    const iThreadZh = zonesZh.indexOf('思路线');
-    assert.ok(iNeedsZh >= 0 && iThreadZh > iNeedsZh, `Expected 要求 before 思路线 in zone bar: ${JSON.stringify(zonesZh)}`);
+    // Zone bar: 要求 before 思路线
+    const zonesZh = await mainLight.evalBoard((w, d) => [...d.querySelectorAll('#sheet-zone-bar .sheet-zone-btn')].map(b => b.textContent.trim()));
+    assert.ok(zonesZh.indexOf('要求') >= 0 && zonesZh.indexOf('思路线') > zonesZh.indexOf('要求'), JSON.stringify(zonesZh));
 
-    // Selecting __needs MUST NOT show history/version controls (it has its own `was` wording)
-    const needsNoHistory = await demoLight.evalBoard(async (w, d) => {
-      const mod = d.querySelector('.wb-module.kind-needs');
-      const r = mod.getBoundingClientRect();
-      mod.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 3, clientX: r.left + 12, clientY: r.top + 12 }));
-      w.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 3, clientX: r.left + 12, clientY: r.top + 12 }));
-      await new Promise(r => setTimeout(r, 200));
-      const hasHist = Boolean(d.querySelector('#a-float-bar [data-bar-ctrl="module-history"]'));
-      w.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      return hasHist;
+    // Open digest popover via body click -> inspect table groups, ask amber, rules row, uncategorized row, dropped row
+    const popState = await mainLight.evalBoard(async (w, d) => {
+      const btn = d.querySelector('.wb-needs-open-btn');
+      btn.click();
+      await new Promise(r => setTimeout(r, 80));
+      const pop = d.getElementById('thread-popover');
+      const r = pop.getBoundingClientRect();
+      return {
+        hidden: pop.hidden,
+        isWide: pop.classList.contains('is-needs-digest'),
+        w: Math.round(r.width),
+        overflowX: pop.scrollWidth > pop.clientWidth + 2,
+        text: pop.innerText,
+        groupCount: pop.querySelectorAll('[data-digest-group]').length,
+        hasAskHighlight: Boolean(pop.querySelector('.nd-col-view.is-ask')),
+        hasRules: Boolean(pop.querySelector('[data-digest-rules]')),
+        hasUncat: Boolean(pop.querySelector('[data-digest-uncategorized]')),
+        hasDropped: Boolean(pop.querySelector('[data-digest-dropped]')),
+      };
     });
-    assert.equal(needsNoHistory, false, '__needs must NOT show module-history version bar');
+    assert.equal(popState.hidden, false);
+    assert.equal(popState.isWide, true);
+    assert.ok(popState.w >= 860 && popState.w <= 890, `Expected ~880px digest popover, got ${popState.w}`);
+    assert.equal(popState.overflowX, false, 'Digest popover should have zero horizontal overflow');
+    assert.equal(popState.groupCount, 3);
+    assert.equal(popState.hasAskHighlight, true, 'Group 3 ask view should have amber highlight');
+    assert.equal(popState.hasRules, true, 'Missing standing rules row');
+    assert.equal(popState.hasUncat, true, 'Missing uncategorized row');
+    assert.equal(popState.hasDropped, true, 'Missing dropped bottom row');
+    assert.ok(popState.text.includes('3 条，没做完') && popState.text.includes('5 条，做完 1 条'), popState.text);
+    assert.ok(popState.text.includes('一直要守的规矩') && popState.text.includes('还没归类') && popState.text.includes('不要了 1 条'), popState.text);
+    await mainLight.shot('digest-popover-1440-light-zh.png');
 
-    // Click EVERY visible cell and verify popup content; specifically inspect `color` (2 original messages + old wording)
-    const cellKeys = await demoLight.evalBoard((w, d) => [...d.querySelectorAll('.wb-need-cell')].map(el => el.dataset.needKey));
-    assert.deepEqual(cellKeys, ['late', 'color', 'big', 'cups', 'report']);
+    // Expand group 0 (`问清楚`) -> click item `talk` -> verify single-item detail with raw word -> Back returns to expanded digest -> test rule & dropped -> test 3 close ways + focus
+    const drillFlow = await mainLight.evalBoard(async (w, d) => {
+      // Expand group 0
+      d.querySelector('#thread-popover [data-digest-group="0"]').click();
+      await new Promise(r => setTimeout(r, 60));
+      const expandedItems = d.querySelectorAll('#thread-popover [data-digest-group-items="0"] .nd-sub-item').length;
 
-    for (const key of cellKeys) {
-      const res = await demoLight.evalBoard(async (w, d, k) => {
-        const btn = d.querySelector(`.wb-need-cell[data-need-key="${k}"]`);
-        btn.click();
-        for (let i = 0; i < 30; i++) {
-          await new Promise(r => setTimeout(r, 60));
-          const pop = d.getElementById('thread-popover');
-          if (pop && !pop.hidden && !pop.querySelector('.tp-loading')) break;
-        }
-        const pop = d.getElementById('thread-popover');
-        return {
-          text: pop.innerText,
-          wordCount: pop.querySelectorAll('.tp-word-item').length,
-          wasCount: pop.querySelectorAll('.tp-was-item').length,
-        };
-      }, key);
-      assert.ok(res.wordCount >= 1, `Expected original words for ${key}: ${res.text}`);
-      if (key === 'color') {
-        assert.equal(res.wordCount, 2, `Expected 2 original messages for color, got ${res.wordCount}:\n${res.text}`);
-        assert.ok(res.text.includes('海报用蓝色，字要大') && res.text.includes('海报还是改成绿色吧，和杯子一个颜色'), res.text);
-        assert.ok(res.text.includes('改过的旧说法') && res.text.includes('海报用蓝色'), res.text);
-        await demoLight.shot('needs-popover-words.png');
-      }
-      // Close via Escape on `color`, via × on `cups`, via outside click on others
-      if (key === 'color') {
-        const escRes = await demoLight.evalBoard(async (w, d) => {
-          w.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-          await new Promise(r => setTimeout(r, 60));
-          return { hidden: d.getElementById('thread-popover').hidden, focusedKey: d.activeElement?.dataset?.needKey || null };
-        });
-        assert.equal(escRes.hidden, true);
-        assert.equal(escRes.focusedKey, 'color', 'Escape should restore focus to color cell');
-      } else if (key === 'cups') {
-        const xRes = await demoLight.evalBoard(async (w, d) => {
-          d.querySelector('#thread-popover .tp-close').click();
-          await new Promise(r => setTimeout(r, 60));
-          return { hidden: d.getElementById('thread-popover').hidden, focusedKey: d.activeElement?.dataset?.needKey || null };
-        });
-        assert.equal(xRes.hidden, true);
-        assert.equal(xRes.focusedKey, 'cups', '× close should restore focus to cups cell');
-      } else {
-        const outRes = await demoLight.evalBoard(async (w, d) => {
-          d.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 8, clientY: 8 }));
-          await new Promise(r => setTimeout(r, 60));
-          return d.getElementById('thread-popover').hidden;
-        });
-        assert.equal(outRes, true, 'Outside click should close popover');
-      }
-    }
-
-    // Failure resilience: when board_page_history fails, popup shows "原话没取到" while other fields stay visible
-    await hostPost(hostUrl, 'ctl', { fail: { board_page_history: true } });
-    const failRes = await demoLight.evalBoard(async (w, d) => {
-      d.querySelector('.wb-need-cell[data-need-key="color"]').click();
+      // Click `talk` -> single-item detail
+      d.querySelector('#thread-popover [data-digest-need-key="talk"]').click();
       for (let i = 0; i < 30; i++) {
         await new Promise(r => setTimeout(r, 60));
         const pop = d.getElementById('thread-popover');
-        if (pop && !pop.hidden && !pop.querySelector('.tp-loading')) break;
+        if (pop && !pop.hidden && !pop.querySelector('.tp-loading') && pop.querySelector('.tp-word-item')) break;
       }
-      const txt = d.getElementById('thread-popover').innerText;
-      d.querySelector('#thread-popover .tp-close').click();
-      return txt;
-    });
-    await hostPost(hostUrl, 'ctl', { fail: {} });
-    assert.ok(failRes.includes('原话没取到'), `Expected 原话没取到 on history failure:\n${failRes}`);
-    assert.ok(failRes.includes('海报用绿色，和杯子同一个色号') && failRes.includes('海报用蓝色'), `Other fields must stay visible:\n${failRes}`);
+      const talkDetail = d.getElementById('thread-popover').innerText;
 
-    // Click `foot` -> list shows done & dropped -> click `office` -> detail with why + original word -> Back returns to list
-    const footFlow = await demoLight.evalBoard(async (w, d) => {
-      const footBtn = d.querySelector('.wb-need-foot');
-      footBtn.click();
-      await new Promise(r => setTimeout(r, 80));
-      const listText = d.getElementById('thread-popover').innerText;
-      d.querySelector('#thread-popover .tp-more-item[data-foot-need-key="office"]').click();
+      // Back -> returns to digest with group 0 still expanded
+      d.querySelector('#thread-popover .tp-back').click();
+      await new Promise(r => setTimeout(r, 60));
+      const stillExpanded = d.querySelectorAll('#thread-popover [data-digest-group-items="0"] .nd-sub-item').length;
+
+      // Click rule chip `noppt` -> single-item detail shows 规矩 -> Back
+      d.querySelector('#thread-popover [data-digest-rules] [data-digest-need-key="noppt"]').click();
+      for (let i = 0; i < 30; i++) {
+        await new Promise(r => setTimeout(r, 60));
+        const pop = d.getElementById('thread-popover');
+        if (pop && !pop.hidden && !pop.querySelector('.tp-loading') && pop.querySelector('.tp-meta')) break;
+      }
+      const ruleDetail = d.getElementById('thread-popover').innerText;
+      d.querySelector('#thread-popover .tp-back').click();
+      await new Promise(r => setTimeout(r, 60));
+
+      // Expand dropped -> click `office` -> Back
+      d.querySelector('#thread-popover [data-digest-dropped]').click();
+      await new Promise(r => setTimeout(r, 60));
+      d.querySelector('#thread-popover [data-digest-dropped-items] [data-digest-need-key="office"]').click();
       for (let i = 0; i < 30; i++) {
         await new Promise(r => setTimeout(r, 60));
         const pop = d.getElementById('thread-popover');
         if (pop && !pop.hidden && !pop.querySelector('.tp-loading') && pop.querySelector('.tp-why')) break;
       }
-      const detailText = d.getElementById('thread-popover').innerText;
+      const droppedDetail = d.getElementById('thread-popover').innerText;
       d.querySelector('#thread-popover .tp-back').click();
       await new Promise(r => setTimeout(r, 60));
-      const backCount = d.querySelectorAll('#thread-popover .tp-more-item').length;
+
+      // Close way 1: Escape -> focus returns to `.wb-needs-open-btn`
+      w.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await new Promise(r => setTimeout(r, 60));
+      const escClosed = d.getElementById('thread-popover').hidden;
+      const escFocusOk = d.activeElement?.classList?.contains('wb-needs-open-btn') || false;
+
+      // Reopen via body button, Close way 2: × -> focus returns to `.wb-needs-body-btn`
+      d.querySelector('.wb-needs-body-btn').click();
+      await new Promise(r => setTimeout(r, 60));
       d.querySelector('#thread-popover .tp-close').click();
       await new Promise(r => setTimeout(r, 60));
-      const focusedFoot = d.activeElement?.dataset?.needFoot === '1';
-      return { listText, detailText, backCount, focusedFoot };
-    });
-    assert.ok(footFlow.listText.includes('只在城东两所学校试') && footFlow.listText.includes('做办公室团购'), footFlow.listText);
-    assert.ok(footFlow.detailText.includes('为什么不要了') && footFlow.detailText.includes('不要做办公室团购了'), footFlow.detailText);
-    assert.equal(footFlow.backCount, 3, 'Back should return to 3-item done+dropped list');
-    assert.equal(footFlow.focusedFoot, true, 'Closing from foot flow should restore focus to foot button');
+      const xClosed = d.getElementById('thread-popover').hidden;
+      const xFocusOk = d.activeElement?.classList?.contains('wb-needs-body-btn') || false;
 
-    // Click "评论这条" on `color` (#3) -> draft starts with "第 3 条要求：海报用绿色，和杯子同一个色号\n" -> submit -> pinpoint pin
-    const needComment = await demoLight.evalBoard(async (w, d) => {
-      d.querySelector('.wb-need-cell[data-need-key="color"]').click();
+      // Reopen, Close way 3: outside click
+      d.querySelector('.wb-needs-open-btn').click();
+      await new Promise(r => setTimeout(r, 60));
+      d.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 8, clientY: 8 }));
+      await new Promise(r => setTimeout(r, 60));
+      const outClosed = d.getElementById('thread-popover').hidden;
+
+      return { expandedItems, talkDetail, stillExpanded, ruleDetail, droppedDetail, escClosed, escFocusOk, xClosed, xFocusOk, outClosed };
+    });
+    assert.equal(drillFlow.expandedItems, 3);
+    assert.ok(drillFlow.talkDetail.includes(RAW_SECRET_1), `Expected raw user word in detail:\n${drillFlow.talkDetail}`);
+    assert.equal(drillFlow.stillExpanded, 3, 'Back should preserve expanded group');
+    assert.ok(drillFlow.ruleDetail.includes('规矩') && drillFlow.ruleDetail.includes('不做 PPT，只写一页纸'), drillFlow.ruleDetail);
+    assert.ok(drillFlow.droppedDetail.includes('为什么不要了') && drillFlow.droppedDetail.includes('起订量太大'), drillFlow.droppedDetail);
+    assert.equal(drillFlow.escClosed, true);
+    assert.equal(drillFlow.escFocusOk, true, 'Escape should restore focus to open button');
+    assert.equal(drillFlow.xClosed, true);
+    assert.equal(drillFlow.xFocusOk, true, '× should restore focus to body button');
+    assert.equal(drillFlow.outClosed, true, 'Outside click should close popover');
+
+    // Comment placement: (a) from detail "评论这条" -> prefill + pin; (b) Comment tool C on __needs
+    const commentCheck = await mainLight.evalBoard(async (w, d) => {
+      d.querySelector('.wb-needs-open-btn').click();
+      await new Promise(r => setTimeout(r, 60));
+      d.querySelector('#thread-popover [data-digest-group="0"]').click();
+      await new Promise(r => setTimeout(r, 60));
+      d.querySelector('#thread-popover [data-digest-need-key="talk"]').click();
       for (let i = 0; i < 30; i++) {
         await new Promise(r => setTimeout(r, 60));
-        if (d.querySelector('#thread-popover [data-need-comment="color"]')) break;
+        if (d.querySelector('#thread-popover [data-need-comment="talk"]')) break;
       }
-      d.querySelector('#thread-popover [data-need-comment="color"]').click();
+      d.querySelector('#thread-popover [data-need-comment="talk"]').click();
       await new Promise(r => setTimeout(r, 120));
       const ta = d.querySelector('#a-comment-panel .comment-input');
       const initialVal = ta?.value || '';
       if (ta) {
-        ta.value = initialVal + '色号确认 #0F7A52';
+        ta.value = initialVal + '先问高三班';
         ta.dispatchEvent(new Event('input', { bubbles: true }));
         d.querySelector('#a-comment-panel .comment-submit-btn').click();
       }
@@ -492,13 +500,31 @@ async function main() {
       }
       const hasPin = Boolean(d.querySelector('.wb-comment-pin[data-pin-kind="thread"]'));
       w.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      return { initialVal, hasPin };
-    });
-    assert.equal(needComment.initialVal, '第 3 条要求：海报用绿色，和杯子同一个色号\n');
-    assert.equal(needComment.hasPin, true);
+      await new Promise(r => setTimeout(r, 60));
 
-    // Search: matches `text`, `why`, and `was`, but MUST NOT match original raw words!
-    const searchCheck = await demoLight.evalBoard(async (w, d) => {
+      // Comment tool C click directly on needs module
+      w.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
+      await new Promise(r => setTimeout(r, 60));
+      const mod = d.querySelector('.wb-module.kind-needs');
+      const r = mod.getBoundingClientRect();
+      (mod.querySelector('.wb-needs-body-btn') || mod).dispatchEvent(new PointerEvent('pointerdown', {
+        bubbles: true, button: 0, pointerId: 19, pointerType: 'mouse',
+        clientX: Math.round(r.left + r.width * 0.5), clientY: Math.round(r.top + r.height * 0.6),
+      }));
+      await new Promise(r => setTimeout(r, 100));
+      const toolOpen = !d.getElementById('a-comment-panel').hidden;
+      const popHidden = d.getElementById('thread-popover').hidden;
+      w.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      w.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', bubbles: true }));
+      return { initialVal, hasPin, toolOpen, popHidden };
+    });
+    assert.equal(commentCheck.initialVal, '第 1 条要求：先问四十个学生晚上为什么买茶\n');
+    assert.equal(commentCheck.hasPin, true);
+    assert.equal(commentCheck.toolOpen, true);
+    assert.equal(commentCheck.popHidden, true);
+
+    // Search: matches sum.text, sum.better, sum.ask, group name/how/view, item text/why; NEVER matches raw user words!
+    const searchCheck = await mainLight.evalBoard(async (w, d) => {
       d.getElementById('search-open-btn').click();
       await new Promise(r => setTimeout(r, 60));
       const inp = d.getElementById('search-input');
@@ -515,30 +541,28 @@ async function main() {
         }
         return '';
       };
-      const hitText = await run('30 毫克');
-      const hitWhy = await run('摆摊许可');
-      const hitWas = await run('海报用蓝色');
-      const missRawWord1 = await run('咖啡因要低');
-      const missRawWord2 = await run('和杯子一个颜色');
+      const hitSum = await run('最后写成一页纸');
+      const hitBetter = await run('少压一半的货');
+      const hitAsk = await run('晚上九点还是十点');
+      const hitGroup = await run('等问完再定');
+      const hitItem = await run('问卷不收手机号');
+      const missRaw1 = await run('原话暗号');
       d.getElementById('search-close-btn').click();
-      return { hitText, hitWhy, hitWas, missRawWord1, missRawWord2 };
+      return { hitSum, hitBetter, hitAsk, hitGroup, hitItem, missRaw1 };
     });
-    assert.match(searchCheck.hitText, /\d+\s*\/\s*\d+/, `Search missed text: ${searchCheck.hitText}`);
-    assert.match(searchCheck.hitWhy, /\d+\s*\/\s*\d+/, `Search missed why: ${searchCheck.hitWhy}`);
-    assert.match(searchCheck.hitWas, /\d+\s*\/\s*\d+/, `Search missed was: ${searchCheck.hitWas}`);
-    assert.doesNotMatch(searchCheck.missRawWord1, /\d+\s*\/\s*\d+/, `Search leaked raw word 1: ${searchCheck.missRawWord1}`);
-    assert.doesNotMatch(searchCheck.missRawWord2, /\d+\s*\/\s*\d+/, `Search leaked raw word 2: ${searchCheck.missRawWord2}`);
+    for (const [k, v] of Object.entries(searchCheck)) {
+      if (k === 'missRaw1') assert.doesNotMatch(v, /\d+\s*\/\s*\d+/, `Search leaked raw word: ${v}`);
+      else assert.match(v, /\d+\s*\/\s*\d+/, `Search missed ${k}: ${v}`);
+    }
 
-    // Privacy check: localStorage, PNG export, Share text MUST NOT contain raw user words
-    await demoLight.setLang('en');
-    const zonesEn = await demoLight.evalBoard((w, d) => [...d.querySelectorAll('#sheet-zone-bar .sheet-zone-btn')].map(b => b.textContent.trim()));
-    const iNeedsEn = zonesEn.indexOf('Requirements');
-    const iThreadEn = zonesEn.indexOf('Idea trail');
-    assert.ok(iNeedsEn >= 0 && iThreadEn > iNeedsEn, `Expected Requirements before Idea trail: ${JSON.stringify(zonesEn)}`);
+    // Export PNG & Share + localStorage privacy check (no raw words!)
+    await mainLight.setLang('en');
+    const enMainGeom = await checkDigestGeometry(mainLight.evalBoard, 'digest main 1440 light en');
+    assert.equal(enMainGeom.title, 'Requirements');
+    assert.equal(enMainGeom.openBtn, 'Summarized from 14 items · View all');
 
-    const privacyAndExport = await demoLight.evalBoard(async (w, d) => {
+    const exportShare = await mainLight.evalBoard(async (w, d) => {
       const lsDump = JSON.stringify(Object.fromEntries(Object.keys(w.localStorage).map(k => [k, w.localStorage.getItem(k)])));
-      // PNG Export
       d.getElementById('zoom-btn').click();
       await new Promise(r => setTimeout(r, 60));
       d.querySelector('[data-zoom-action="export-board-png"]').click();
@@ -551,7 +575,6 @@ async function main() {
       d.getElementById('export-png-close-btn').click();
       await new Promise(r => setTimeout(r, 60));
 
-      // Share entire board
       d.getElementById('share-open-btn').click();
       const scopeSel = d.getElementById('share-scope');
       if (scopeSel && scopeSel.options.length > 0) {
@@ -570,122 +593,261 @@ async function main() {
       d.getElementById('share-close-btn').click();
       return { lsDump, pngOk, shareImgOk, shareText };
     });
-    assert.equal(privacyAndExport.pngOk, true, 'PNG export with Requirements failed');
-    assert.equal(privacyAndExport.shareImgOk, true, 'Share image with Requirements failed');
-    assert.ok(privacyAndExport.shareText.includes('[Requirements]'), 'Share text missing [Requirements]');
-    for (const rawWord of ['咖啡因要低', '和杯子一个颜色', '进度如何', '别铺太开']) {
-      assert.equal(privacyAndExport.lsDump.includes(rawWord), false, `localStorage leaked raw word: ${rawWord}`);
-      assert.equal(privacyAndExport.shareText.includes(rawWord), false, `Share text leaked raw word: ${rawWord}`);
+    assert.equal(exportShare.pngOk, true, 'PNG export failed');
+    assert.equal(exportShare.shareImgOk, true, 'Share image failed');
+    assert.ok(exportShare.shareText.includes('[Requirements]'), 'Share text missing [Requirements]');
+    assert.equal(exportShare.lsDump.includes('原话暗号'), false, 'localStorage leaked raw words');
+    assert.equal(exportShare.shareText.includes('原话暗号'), false, 'Share text leaked raw words');
+
+    // Late change AFTER summary (`late > 0`)
+    await sleep(20);
+    await hostCall(hostUrl, taskMain, 'board_draw', {
+      needs: [{ key: 'talk', text: '先问五十个学生晚上为什么买茶', why: '扩大样本' }],
+    });
+    const lateEnText = await mainLight.evalBoard(async (w, d) => {
+      for (let i = 0; i < 40; i++) {
+        await new Promise(r => setTimeout(r, 100));
+        const txt = d.querySelector('.wb-needs-open-btn')?.textContent?.trim() || '';
+        if (txt.includes('1 changed since')) return txt;
+      }
+      return d.querySelector('.wb-needs-open-btn')?.textContent?.trim() || '';
+    });
+    assert.equal(lateEnText, 'Summarized from 14 items, 1 changed since · View all');
+    await mainLight.setLang('zh');
+    const lateZhText = await mainLight.evalBoard((w, d) => d.querySelector('.wb-needs-open-btn')?.textContent?.trim() || '');
+    assert.equal(lateZhText, '由 14 条归总，之后又变了 1 条 · 点开看每一条');
+    assert.deepEqual(mainLight.pageErrors, [], `mainLight pageErrors: ${mainLight.pageErrors.join('\n')}`);
+    await mainLight.close();
+
+    // Dark EN 1440 + digest popover dark EN
+    const mainDarkEn = await openSession(cdp, `${hostUrl}?task=${taskMain}&theme=dark`, 1440, 900);
+    await mainDarkEn.setLang('en');
+    await checkDigestGeometry(mainDarkEn.evalBoard, 'digest main 1440 dark en');
+    await mainDarkEn.shot('digest-1440-dark-en.png');
+    await mainDarkEn.evalBoard(async (w, d) => {
+      d.querySelector('.wb-needs-open-btn').click();
+      await new Promise(r => setTimeout(r, 80));
+    });
+    await mainDarkEn.shot('digest-popover-1440-dark-en.png');
+    assert.deepEqual(mainDarkEn.pageErrors, [], `mainDarkEn pageErrors: ${mainDarkEn.pageErrors.join('\n')}`);
+    await mainDarkEn.close();
+
+    // Narrow 390 light ZH (board + vertically stacked digest popover, zero horizontal scroll!)
+    const main390Zh = await openSession(cdp, `${hostUrl}?task=${taskMain}&theme=light`, 390, 844);
+    await main390Zh.setLang('zh');
+    await main390Zh.shot('digest-390-light-zh.png');
+    const narrowPop = await main390Zh.evalBoard(async (w, d) => {
+      d.querySelector('.wb-needs-open-btn').click();
+      await new Promise(r => setTimeout(r, 80));
+      const pop = d.getElementById('thread-popover');
+      const r = pop.getBoundingClientRect();
+      return {
+        innerW: w.innerWidth,
+        left: r.left,
+        right: r.right,
+        overflowX: pop.scrollWidth > pop.clientWidth + 2,
+      };
+    });
+    assert.equal(narrowPop.innerW, 390);
+    assert.ok(narrowPop.left >= 0 && narrowPop.right <= 390.5, JSON.stringify(narrowPop));
+    assert.equal(narrowPop.overflowX, false, '390px digest popover must NOT horizontally scroll');
+    await main390Zh.shot('digest-popover-390-light-zh.png');
+    assert.deepEqual(main390Zh.pageErrors, [], `main390Zh pageErrors: ${main390Zh.pageErrors.join('\n')}`);
+    await main390Zh.close();
+
+    // Narrow 390 dark EN
+    const main390DarkEn = await openSession(cdp, `${hostUrl}?task=${taskMain}&theme=dark`, 390, 844);
+    await main390DarkEn.setLang('en');
+    await main390DarkEn.shot('digest-390-dark-en.png');
+    assert.deepEqual(main390DarkEn.pageErrors, [], `main390DarkEn pageErrors: ${main390DarkEn.pageErrors.join('\n')}`);
+    await main390DarkEn.close();
+    console.log('PASS [1/4]: digest main board (1-para + 2-row summary, late+1, 880px/390px popovers, expand/detail/back, rules/uncat/dropped, 3 close ways+focus, comment, search, privacy, PNG/Share, 1440/390 light/dark EN/ZH)');
+
+    // =========================================================================
+    // [2/4] Board B: Unsummarized (`none` with open items) -> 4-section flat popup
+    // =========================================================================
+    const taskNone = 'digest_none';
+    await hostCall(hostUrl, taskNone, 'board_draw', {
+      modules: [{ key: 'h', kind: 'hero', title: '尚未归总的项目' }],
+      needs: DIGEST_FIXTURE.needs,
+    });
+    const noneSess = await openSession(cdp, `${hostUrl}?task=${taskNone}&theme=light`, 1440, 900);
+    await noneSess.setLang('zh');
+    const noneGeomZh = await checkDigestGeometry(noneSess.evalBoard, 'digest none 1440 light zh');
+    assert.deepEqual(noneGeomZh.blkKinds, ['none']);
+    assert.equal(noneGeomZh.bodyText, '提过 13 条要求，还没归总。点开看每一条');
+    await noneSess.shot('digest-none-1440-light-zh.png');
+
+    // Click opens 4-section flat list
+    const flatText = await noneSess.evalBoard(async (w, d) => {
+      d.querySelector('.wb-needs-body-btn').click();
+      await new Promise(r => setTimeout(r, 80));
+      const txt = d.getElementById('thread-popover').innerText;
+      d.querySelector('#thread-popover .tp-close').click();
+      return txt;
+    });
+    assert.ok(flatText.includes('没做完 (9)') && flatText.includes('一直要守的规矩 (2)') && flatText.includes('做完 (1)') && flatText.includes('不要了 (1)'), flatText);
+
+    await noneSess.setLang('en');
+    const noneGeomEn = await checkDigestGeometry(noneSess.evalBoard, 'digest none 1440 light en');
+    assert.equal(noneGeomEn.bodyText, '13 requirements noted, not summarized yet. Click to see each item.');
+    assert.deepEqual(noneSess.pageErrors, [], `noneSess pageErrors: ${noneSess.pageErrors.join('\n')}`);
+    await noneSess.close();
+    console.log('PASS [2/4]: Unsummarized (`none`) board + 4-section flat popup verified');
+
+    // =========================================================================
+    // [3/4] Board C: All wrapped up (`none` with open + rules === 0) + legacy `cells`-only compatibility
+    // =========================================================================
+    const taskDone = 'digest_done';
+    await hostCall(hostUrl, taskDone, 'board_draw', {
+      modules: [{ key: 'h', kind: 'hero', title: '全部收尾' }],
+      needs: [
+        { key: 'd1', text: '接口延迟达标', state: 'done', why: 'p95 140ms' },
+        { key: 'd2', text: '深浅色对比度达标', state: 'done', why: '已核对' },
+        { key: 'd3', text: '旧导出入口', state: 'dropped', why: '已合并' },
+      ],
+    });
+    const doneSess = await openSession(cdp, `${hostUrl}?task=${taskDone}&theme=light`, 1440, 900);
+    await doneSess.setLang('zh');
+    const doneGeomZh = await checkDigestGeometry(doneSess.evalBoard, 'digest all-done 1440 light zh');
+    assert.equal(doneGeomZh.bodyText, '3 条要求都收尾了。点开看每一条');
+    assert.equal(doneGeomZh.bodyText.includes('还没归总'), false);
+    await doneSess.shot('digest-done-1440-light-zh.png');
+
+    await doneSess.setLang('en');
+    const doneGeomEn = await checkDigestGeometry(doneSess.evalBoard, 'digest all-done 1440 light en');
+    assert.equal(doneGeomEn.bodyText, 'All 3 requirements wrapped up. Click to see each item.');
+    assert.equal(doneGeomEn.bodyText.includes('not summarized'), false);
+    assert.deepEqual(doneSess.pageErrors, [], `doneSess pageErrors: ${doneSess.pageErrors.join('\n')}`);
+    await doneSess.close();
+
+    // Legacy `cells`-only compatibility: rewrite `board_read` list response in a fresh tab so __needs has ONLY `cells` (no `blocks`, no `sum`)
+    async function verifyLegacyCellsBoard(sourceTask, expectedText, label) {
+      const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
+      const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
+      await cdp.send('Page.enable', {}, sessionId);
+      await cdp.send('Runtime.enable', {}, sessionId);
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false }, sessionId);
+      const errs = [];
+      cdp.on('Runtime.exceptionThrown', p => errs.push(p?.exceptionDetails?.exception?.description || p?.exceptionDetails?.text || 'err'));
+      await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `(() => {
+          const origFetch = window.fetch.bind(window);
+          window.fetch = async (url, opts) => {
+            const res = await origFetch(url, opts);
+            if (String(url).includes('/call') && opts?.body && String(opts.body).includes('"board_read"')) {
+              const json = await res.json();
+              const docs = json?.structuredContent?.docs;
+              if (Array.isArray(docs)) {
+                for (const d of docs) {
+                  if (d?.data?.type === 'module' && d.data.kind === 'needs' && d.data.content) {
+                    delete d.data.content.sum;
+                    d.data.content.graph = { w: 1762, h: 80, cells: [{ n: 1, key: d.data.content.items?.[0]?.key || 'k1', x: 0, y: 0, w: 800, h: 42 }], more: 0 };
+                  }
+                }
+              }
+              return new Response(JSON.stringify(json), { status: 200, headers: { 'content-type': 'application/json' } });
+            }
+            return res;
+          };
+        })();`,
+      }, sessionId);
+      await cdp.send('Page.navigate', { url: `${hostUrl}?task=${sourceTask}&theme=light` }, sessionId);
+      const evalB = async (fn, ...args) => {
+        const expr = `(async () => { const f = document.getElementById('f'); return await (${fn.toString()})(f.contentWindow, f.contentDocument, ...${JSON.stringify(args)}); })()`;
+        const r = await cdp.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }, sessionId);
+        if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+        return r.result?.value;
+      };
+      for (let i = 0; i < 60; i++) {
+        const ok = await evalB((w, d) => Boolean(d?.querySelector('.wb-module.kind-needs .wb-needs-blk'))).catch(() => false);
+        if (ok) break;
+        await sleep(100);
+      }
+      await evalB(async (w, d) => { if (d.documentElement.lang !== 'zh-CN') { d.getElementById('lang-toggle-btn').click(); await new Promise(r => setTimeout(r, 150)); } });
+      const geom = await checkDigestGeometry(evalB, label);
+      assert.equal(geom.bodyText, expectedText);
+      assert.deepEqual(errs, [], `${label} pageErrors: ${errs.join('\n')}`);
+      await cdp.send('Target.closeTarget', { targetId }).catch(() => {});
     }
 
-    assert.deepEqual(demoLight.pageErrors, [], `demoLight pageErrors: ${demoLight.pageErrors.join('\n')}`);
-    await demoLight.close();
-
-    // Dark EN 1440 + Narrow 390 light ZH & dark EN shots
-    const demoDarkEn = await openSession(cdp, `${hostUrl}?task=${taskDemo}&theme=dark`, 1440, 900);
-    await demoDarkEn.setLang('en');
-    const geomEn = await checkNeedsGeometry(demoDarkEn.evalBoard, 'needs demo 1440 dark en');
-    assert.equal(geomEn.title, 'Requirements');
-    assert.equal(geomEn.summary, '5 open');
-    assert.equal(geomEn.footText, '2 done · 1 dropped');
-    await demoDarkEn.shot('needs-1440-dark-en.png');
-    assert.deepEqual(demoDarkEn.pageErrors, [], `demoDarkEn pageErrors: ${demoDarkEn.pageErrors.join('\n')}`);
-    await demoDarkEn.close();
-
-    const demo390Zh = await openSession(cdp, `${hostUrl}?task=${taskDemo}&theme=light`, 390, 844);
-    await demo390Zh.setLang('zh');
-    await demo390Zh.shot('needs-390-light-zh.png');
-    assert.deepEqual(demo390Zh.pageErrors, [], `demo390Zh pageErrors: ${demo390Zh.pageErrors.join('\n')}`);
-    await demo390Zh.close();
-
-    const demo390En = await openSession(cdp, `${hostUrl}?task=${taskDemo}&theme=dark`, 390, 844);
-    await demo390En.setLang('en');
-    await demo390En.shot('needs-390-dark-en.png');
-    assert.deepEqual(demo390En.pageErrors, [], `demo390En pageErrors: ${demo390En.pageErrors.join('\n')}`);
-    await demo390En.close();
-    console.log('PASS [1/3]: demo-needs board (cells, 2-word popup, history failure fallback, foot list/back, 3 close ways+focus, comment, zone order, search, privacy, PNG/Share, 1440/390 light/dark EN/ZH)');
+    await verifyLegacyCellsBoard(taskNone, '提过 13 条要求，还没归总。点开看每一条', 'digest legacy cells-only open');
+    await verifyLegacyCellsBoard(taskDone, '3 条要求都收尾了。点开看每一条', 'digest legacy cells-only done');
+    console.log('PASS [3/4]: All-wrapped-up (`open+rules===0`) wording & legacy `cells`-only fallback (open + done) verified');
 
     // =========================================================================
-    // [2/3] Board B: 200 long requirements (60-char-wide + long English tokens), every item has `was`
+    // [4/4] Board D: 200 items + summary -> board stays compact, popover scrolls cleanly
     // =========================================================================
-    const task200 = 'needs_200';
-    // Create 200 items in 5 batches of 40, then update all 200 in 5 batches of 40 so every item has `was`
+    const task200 = 'digest_200';
     await hostCall(hostUrl, task200, 'board_draw', {
       sheet: { zones: [{ key: 'z1', title: 'Scope' }, { key: 'z2', title: 'Delivery' }] },
       modules: [
-        { key: 'h', kind: 'hero', title: '200-requirement stress check' },
-        { key: 'm1', kind: 'table', zone: 'z1', title: 'Overview', cols: ['Area', 'Owner'], rows: [['API', 'Core'], ['UI', 'Design']] },
-        { key: 'm2', kind: 'table', zone: 'z2', title: 'Schedule', cols: ['Phase', 'Window'], rows: [['Beta', 'Week 2']] },
+        { key: 'h', kind: 'hero', title: '200-item digest check' },
+        { key: 'm1', kind: 'table', zone: 'z1', title: 'Areas', cols: ['Area', 'Owner'], rows: [['Core', 'A']] },
+        { key: 'm2', kind: 'table', zone: 'z2', title: 'Plan', cols: ['Phase', 'Window'], rows: [['Ship', 'W2']] },
       ],
     });
     for (let start = 0; start < 200; start += 40) {
       const batch = Array.from({ length: 40 }, (_, j) => {
         const i = start + j + 1;
-        return { key: `r${i}`, text: `Initial draft requirement #${i} before final wording revision` };
+        const state = i > 195 ? 'dropped' : i > 190 ? 'rule' : i % 5 === 0 ? 'done' : 'open';
+        return {
+          key: `r${i}`,
+          text: `Requirement #${i}: verify export, sharing, and digest rendering across 200 entries`,
+          state,
+          ...(state === 'done' ? { why: 'Verified' } : state === 'dropped' ? { why: 'Deferred' } : {}),
+        };
       });
       await hostCall(hostUrl, task200, 'board_draw', { needs: batch });
     }
-    for (let start = 0; start < 200; start += 40) {
-      const batch = Array.from({ length: 40 }, (_, j) => {
-        const i = start + j + 1;
-        const text = i % 2 === 0
-          ? `Req ${i}: SynchronizationEndpointConfigurationValidator must preserve idempotency across retries and log audit keys`
-          : `第 ${i} 条长要求：导出与分享页面必须完整保留所有表格与模块对齐并确保中英文超长字段在窄屏与宽屏下均不发生截断或重叠`;
-        return { key: `r${i}`, text, why: `Revised wording #${i}` };
-      });
-      await hostCall(hostUrl, task200, 'board_draw', { needs: batch });
-    }
+    const keys = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => `r${a + i}`);
+    await hostCall(hostUrl, task200, 'board_draw', {
+      summary: {
+        text: 'Cover all 200 requirements across four tracks—core API, UI polish, export safety, and launch readiness—keeping the board compact while preserving every item inside the popover.',
+        better: 'Run the first two tracks in parallel so launch readiness only waits on final sign-off.',
+        ask: 'Should deferred items stay visible in the dropped drawer for post-launch?',
+        groups: [
+          { name: 'Core API', how: 'Batch updates and verify schema invariants', view: 'Start first', needs: keys(1, 50) },
+          { name: 'UI Polish', how: 'Keep light, dark, and 390px narrow views clean', view: 'Runs in parallel', needs: keys(51, 100) },
+          { name: 'Export Safety', how: 'Ensure raw user words never leave the popover', view: 'Confirm audit gate', ask: true, needs: keys(101, 150) },
+          { name: 'Launch Readiness', how: 'Complete final checks across 40 items', view: 'Final gate', needs: keys(151, 190) },
+        ],
+      },
+    });
 
     const sess200 = await openSession(cdp, `${hostUrl}?task=${task200}&theme=light`, 1440, 900);
     await sess200.setLang('en');
-    const geom200En = await checkNeedsGeometry(sess200.evalBoard, 'needs 200 1440 light en');
-    const shown200 = geom200En.cellCount;
-    assert.ok(shown200 >= 2 && shown200 <= 24, `Expected 2-24 cells shown, got ${shown200}`);
-    assert.equal(geom200En.summary, `200 open, showing first ${shown200}`);
-    assert.equal(geom200En.hasFoot, true, '200-item board should render foot for the remaining items');
-    assert.ok(geom200En.footText.includes(String(200 - shown200)), `Foot should mention the remaining count: ${geom200En.footText}`);
-    await sess200.shot('needs-200-1440-light-en.png');
+    const geom200 = await checkDigestGeometry(sess200.evalBoard, 'digest 200 1440 light en');
+    // Board height MUST stay compact (just summary + 2 rows, nowhere near 200-item grid height!)
+    assert.ok(geom200.modH < 650, `Expected compact board height (<650px) for 200 items, got ${geom200.modH}px`);
+    assert.equal(geom200.openBtn, 'Summarized from 200 items · View all');
+    await sess200.shot('digest-200-1440-light-en.png');
 
-    await sess200.setLang('zh');
-    const geom200Zh = await checkNeedsGeometry(sess200.evalBoard, 'needs 200 1440 light zh');
-    assert.equal(geom200Zh.summary, `还差 200 条，列出前 ${shown200} 条`);
-    // Verify foot opens the remaining open items
-    const foot200Count = await sess200.evalBoard(async (w, d) => {
-      d.querySelector('.wb-need-foot').click();
+    // Expand group 0 (50 items) inside popover -> verify vertical scrolling works & zero horizontal overflow
+    const scroll200 = await sess200.evalBoard(async (w, d) => {
+      d.querySelector('.wb-needs-open-btn').click();
       await new Promise(r => setTimeout(r, 80));
-      const count = d.querySelectorAll('#thread-popover .tp-more-item').length;
-      d.querySelector('#thread-popover .tp-close').click();
-      return count;
+      d.querySelector('#thread-popover [data-digest-group="0"]').click();
+      await new Promise(r => setTimeout(r, 80));
+      const pop = d.getElementById('thread-popover');
+      pop.scrollTop = 200;
+      return {
+        scrollH: pop.scrollHeight,
+        clientH: pop.clientHeight,
+        scrolledTop: pop.scrollTop,
+        overflowX: pop.scrollWidth > pop.clientWidth + 2,
+        expandedCount: pop.querySelectorAll('[data-digest-group-items="0"] .nd-sub-item').length,
+      };
     });
-    assert.equal(foot200Count, 200 - shown200, `Expected ${200 - shown200} remaining open items in foot list, got ${foot200Count}`);
+    assert.equal(scroll200.expandedCount, 50);
+    assert.ok(scroll200.scrollH > scroll200.clientH, `200-item expanded popover should scroll vertically: ${JSON.stringify(scroll200)}`);
+    assert.ok(scroll200.scrolledTop > 0, 'Popover scrollTop should advance');
+    assert.equal(scroll200.overflowX, false, '200-item popover must not overflow horizontally');
     assert.deepEqual(sess200.pageErrors, [], `sess200 pageErrors: ${sess200.pageErrors.join('\n')}`);
     await sess200.close();
-    console.log('PASS [2/3]: 200 long requirements (60-char CJK + long English tokens, all with `was`, 0 overlaps, 0 overflow, foot lists the rest)');
+    console.log('PASS [4/4]: 200-item digest board stays compact (<650px) while popover expands & scrolls cleanly');
 
-    // =========================================================================
-    // [3/3] Board C: All requirements completed/dropped (only `foot` in body)
-    // =========================================================================
-    const taskDone = 'needs_done';
-    await hostCall(hostUrl, taskDone, 'board_draw', {
-      modules: [{ key: 'h', kind: 'hero', title: '全部验收完成' }],
-      needs: [
-        { key: 'd1', text: '接口延迟低于 200ms', state: 'done', why: '压测 p95 140ms' },
-        { key: 'd2', text: '深浅色对比度达标', state: 'done', why: '设计复核通过' },
-        { key: 'd3', text: '旧版导出按钮', state: 'dropped', why: '已合并进统一导出菜单' },
-      ],
-    });
-    const sessDone = await openSession(cdp, `${hostUrl}?task=${taskDone}&theme=light`, 1440, 900);
-    await sessDone.setLang('zh');
-    const geomDone = await checkNeedsGeometry(sessDone.evalBoard, 'needs all-done 1440 light zh', { allowZeroCells: true });
-    assert.equal(geomDone.cellCount, 0);
-    assert.equal(geomDone.summary, '还差 0 条');
-    assert.equal(geomDone.footText, '做完 2 条 · 不要了 1 条');
-    await sessDone.shot('needs-done-1440-light-zh.png');
-    assert.deepEqual(sessDone.pageErrors, [], `sessDone pageErrors: ${sessDone.pageErrors.join('\n')}`);
-    await sessDone.close();
-    console.log('PASS [3/3]: All-done requirements board (0 cells, foot only) verified');
-
-    console.log(`\nALL NEEDS VERIFICATION CHECKS PASSED (shots saved to ${SHOTS_DIR})`);
+    console.log(`\nALL NEEDS DIGEST VERIFICATION CHECKS PASSED (shots saved to ${SHOTS_DIR})`);
   } finally {
     clearTimeout(watchdog);
     cdp.close();
@@ -703,6 +865,6 @@ async function main() {
 main().catch(err => {
   clearTimeout(watchdog);
   killAllChildren();
-  console.error('NEEDS VERIFICATION FAILED:', err);
+  console.error('NEEDS DIGEST VERIFICATION FAILED:', err);
   process.exit(1);
 });
